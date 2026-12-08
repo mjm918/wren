@@ -133,7 +133,15 @@ jobs:
           echo "$P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"
           security import "$RUNNER_TEMP/signing.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          # codesign finds an identity only in keychains on the search list.
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
           rm "$RUNNER_TEMP/signing.p12"
+          # Shows the certificate's name and fingerprint (nothing secret).
+          security find-identity -p codesigning "$KEYCHAIN"
+          if ! security find-identity -p codesigning "$KEYCHAIN" | grep -q "\"$MAC_CERT_NAME\""; then
+            echo "::error::The certificate in the secrets is not named \"$MAC_CERT_NAME\"."
+            exit 1
+          fi
           echo "MAC_SIGN_IDENTITY=$MAC_CERT_NAME" >> "$GITHUB_ENV"
           echo "MAC_SIGN_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
 
