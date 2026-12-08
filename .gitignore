@@ -19,3 +19,5 @@ SIGNING_CERTIFICATE_*.txt
 .DS_Store
 .idea/
 .vscode/
+# The folder scripts/make-signing-cert.sh makes. Never commit any of it.
+wren-signing-cert/
