@@ -48,12 +48,19 @@ abstract class MailFiles {
   Future<void> open(String path);
 }
 
-/// [name] made safe to save: the last part only, no control characters,
-/// never `.` or `..`.
+/// [name] made safe to save: the last part only, no control or invisible
+/// characters (a right-to-left mark can make `x.exe` look like `x.jpg`),
+/// never `.`, `..` or a name Windows keeps for devices (`CON`, `COM1`...).
 String safeFileName(String name) {
   final last = name.split(RegExp(r'[/\\]')).last;
-  final clean = last.replaceAll(RegExp(r'[\x00-\x1f\x7f:*?"<>|]'), '').trim().replaceAll(RegExp(r'\.+$'), '').trim();
+  final clean = last
+      .replaceAll(RegExp('[\\x00-\\x1f\\x7f-\\x9f:*?"<>|\\u00ad\\u061c\\u180e\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]'), '')
+      .trim()
+      .replaceAll(RegExp(r'\.+$'), '')
+      .trim();
   if (clean.isEmpty || RegExp(r'^\.+$').hasMatch(clean)) return 'attachment';
+  final stem = clean.split('.').first.trim().toUpperCase();
+  if (RegExp(r'^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])$').hasMatch(stem)) return 'attachment';
   return clean.length > 200 ? clean.substring(0, 200) : clean;
 }
 

@@ -176,6 +176,11 @@ void main() {
     expect(safeFileName('..'), 'attachment');
     expect(safeFileName('../'), 'attachment');
     expect(safeFileName('Bericht Übersicht.pdf'), 'Bericht Übersicht.pdf');
+    expect(safeFileName('photo\u202egpj.exe'), 'photogpj.exe');
+    expect(safeFileName('a\u200b\u2066b\ufeff.txt'), 'ab.txt');
+    expect(safeFileName('CON'), 'attachment');
+    expect(safeFileName('nul.txt'), 'attachment');
+    expect(safeFileName('console.txt'), 'console.txt');
   });
 
   group('the sample mailbox', () {

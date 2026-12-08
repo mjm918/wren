@@ -347,19 +347,42 @@ fn attachments_of(msg: &Message<'_>, html: Option<&str>) -> Vec<AttachmentInfo> 
 }
 
 /// A file name from a mail, made safe to save: the sender picks it, so it
-/// may try to point somewhere else (`../../x`, `C:\\x`, `/etc/x`). Keeps only
-/// the last part, drops control characters, and refuses `.` and `..`.
+/// may try to point somewhere else (`../../x`, `C:\\x`, `/etc/x`) or to look
+/// like something else (`photo<RLO>gpj.exe` shows as `photoexe.jpg`). Keeps
+/// only the last part, drops control and invisible characters, and refuses
+/// `.`, `..` and names Windows keeps for devices (`CON`, `NUL`, `COM1`...).
 pub(crate) fn safe_file_name(raw: &str) -> Option<String> {
     let last = raw.rsplit(['/', '\\']).next().unwrap_or("");
     let clean: String = last
         .chars()
-        .filter(|c| !c.is_control() && !matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+        .filter(|&c| !c.is_control() && !is_invisible(c) && !matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|'))
         .collect();
     let clean = clean.trim().trim_end_matches('.').trim();
     if clean.is_empty() || clean.chars().all(|c| c == '.') {
         return None;
     }
+    let stem = clean.split('.').next().unwrap_or("").trim().to_ascii_uppercase();
+    let device = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (stem.len() == 4
+            && (stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.as_bytes()[3].is_ascii_digit());
+    if device {
+        return None;
+    }
     Some(clean.chars().take(200).collect())
+}
+
+/// Characters that change how text shows without showing themselves:
+/// direction marks and overrides, zero-width ones, the byte-order mark.
+fn is_invisible(c: char) -> bool {
+    matches!(c,
+        '\u{00AD}' | '\u{061C}' | '\u{180E}'
+        | '\u{200B}'..='\u{200F}'
+        | '\u{202A}'..='\u{202E}'
+        | '\u{2060}'..='\u{2064}'
+        | '\u{2066}'..='\u{206F}'
+        | '\u{FEFF}'
+        | '\u{FFF9}'..='\u{FFFB}')
 }
 
 /// Parses a whole mail. `uid`, flags and `size` are filled in by the caller.
@@ -461,6 +484,13 @@ mod tests {
         assert_eq!(f("../"), None);
         assert_eq!(f("   "), None);
         assert_eq!(f("Bericht Übersicht.pdf").as_deref(), Some("Bericht Übersicht.pdf"));
+        assert_eq!(f("photo\u{202E}gpj.exe").as_deref(), Some("photogpj.exe"));
+        assert_eq!(f("a\u{200B}\u{2066}b\u{FEFF}.txt").as_deref(), Some("ab.txt"));
+        assert_eq!(f("CON"), None);
+        assert_eq!(f("nul.txt"), None);
+        assert_eq!(f("com1.log"), None);
+        assert_eq!(f("console.txt").as_deref(), Some("console.txt"));
+        assert_eq!(f("COM.txt").as_deref(), Some("COM.txt"));
     }
 
     use super::*;
