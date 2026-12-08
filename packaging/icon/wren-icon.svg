@@ -1,37 +1,27 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- The Wren app icon. The Mac icon set and, through
-       scripts/make-icons.py, the Windows and Linux icons are made from it
-       with scripts/make-app-icon.sh. -->
+  <!-- The Wren app icon: a round wren in the app's blue (#0A6CF0) on a light
+       tile. scripts/make-app-icon.sh makes the Mac icon set and the Windows
+       icon from this file; the Linux icons come from the Mac set. -->
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fff7ea"/>
-      <stop offset="1" stop-color="#f3e2c6"/>
-    </linearGradient>
-    <filter id="tile-shadow" x="-10%" y="-10%" width="120%" height="125%">
-      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.28"/>
-    </filter>
-    <filter id="bird-shadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#5a3418" flood-opacity="0.25"/>
-    </filter>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e4eefc"/></linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a95ff"/><stop offset="1" stop-color="#0a6cf0"/></linearGradient>
+    <filter id="tile-shadow" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.25"/></filter>
+    <filter id="bird-shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#0a3c8c" flood-opacity="0.28"/></filter>
+    <clipPath id="inside"><path d="M 330 470 C 380 370, 480 318, 585 322 C 690 326, 765 400, 770 480 C 775 640, 660 780, 500 782 C 360 782, 262 690, 268 585 C 271 535, 295 495, 330 470 Z"/></clipPath>
   </defs>
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)" filter="url(#tile-shadow)"/>
-  <g transform="translate(-22 4)">
-    <path filter="url(#bird-shadow)" fill="#7a4a2b" stroke="#7a4a2b" stroke-width="8" stroke-linejoin="round" d="
-      M 236.4 324.6
-      A 34 34 0 0 1 299.6 299.4
-      L 398 432
-      Q 414 456 438 430
-      C 488 372, 550 330, 630 322
-      C 700 316, 735 360, 748 398
-      L 832 424
-      L 752 452
-      C 790 530, 760 640, 680 700
-      C 600 760, 470 775, 390 735
-      C 320 700, 302 639, 290 580
-      Z"/>
-    <!-- wing -->
-    <path fill="#c98a52" d="M 652 560 C 610 630, 500 640, 400 548 C 480 500, 590 495, 652 560 Z"/>
-    <!-- eye -->
-    <circle cx="690" cy="410" r="19" fill="#fff7ea"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#tile)" filter="url(#tile-shadow)"/>
+  <g transform="translate(-8 -52)">
+    <g filter="url(#bird-shadow)">
+      <path d="M 462 772 L 452 820 M 546 772 L 556 820" stroke="#ffb23f" stroke-width="18" stroke-linecap="round" fill="none"/>
+      <path d="M 314 569 L 232.2 420.8 A 26 26 0 0 1 271.8 387.2 L 405.8 491.3 Z" fill="url(#body)" stroke="url(#body)" stroke-width="6" stroke-linejoin="round"/>
+      <path d="M 330 470 C 380 370, 480 318, 585 322 C 690 326, 765 400, 770 480 C 775 640, 660 780, 500 782 C 360 782, 262 690, 268 585 C 271 535, 295 495, 330 470 Z" fill="url(#body)"/>
+    </g>
+    <ellipse cx="600" cy="650" rx="158" ry="128" fill="#ffffff" clip-path="url(#inside)"/>
+    <path d="M 352 548 C 420 488, 540 506, 566 592 C 500 642, 410 628, 352 548 Z" fill="#0753c2"/>
+    <path d="M 764 452 Q 832 478 764 508 Q 776 480 764 452 Z" fill="#ffb23f" stroke="#ffb23f" stroke-width="8" stroke-linejoin="round"/>
+    <ellipse cx="692" cy="540" rx="29" ry="17" fill="#ff8fb1" opacity="0.65"/>
+    <circle cx="655" cy="455" r="37" fill="#14213d"/>
+    <circle cx="669" cy="440" r="13" fill="#ffffff"/>
+    <circle cx="644" cy="471" r="5.5" fill="#ffffff" opacity="0.9"/>
   </g>
 </svg>
