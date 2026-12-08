@@ -167,6 +167,17 @@ class CountingMailAi implements MailAi {
 }
 
 void main() {
+  test('a file name from a mail cannot point outside its folder', () {
+    expect(safeFileName('report.pdf'), 'report.pdf');
+    expect(safeFileName('../../Library/LaunchAgents/x.plist'), 'x.plist');
+    expect(safeFileName(r'..\..\Windows\evil.exe'), 'evil.exe');
+    expect(safeFileName('/etc/passwd'), 'passwd');
+    expect(safeFileName('a\u0000b\nc.txt'), 'abc.txt');
+    expect(safeFileName('..'), 'attachment');
+    expect(safeFileName('../'), 'attachment');
+    expect(safeFileName('Bericht Übersicht.pdf'), 'Bericht Übersicht.pdf');
+  });
+
   group('the sample mailbox', () {
     late DemoMailRepository r;
     late String acc;

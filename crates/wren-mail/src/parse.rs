@@ -316,18 +316,17 @@ fn attachments_of(msg: &Message<'_>, html: Option<&str>) -> Vec<AttachmentInfo> 
             },
         };
         let content_id = part.content_id().map(clean_id).filter(|c| !c.is_empty());
+        let fallback = || format!("attachment-{id}{}", extension_for(&mime));
         let name = match part.attachment_name().map(str::trim).filter(|n| !n.is_empty()) {
-            Some(n) => n.to_string(),
+            Some(n) => safe_file_name(n).unwrap_or_else(fallback),
             None => match &part.body {
                 PartType::Message(inner) => {
                     let subject = inner.subject().unwrap_or("").trim();
-                    if subject.is_empty() {
-                        "message.eml".to_string()
-                    } else {
-                        format!("{subject}.eml")
-                    }
+                    safe_file_name(&format!("{subject}.eml"))
+                        .filter(|n| n != ".eml")
+                        .unwrap_or_else(|| "message.eml".to_string())
                 }
-                _ => format!("attachment-{id}{}", extension_for(&mime)),
+                _ => fallback(),
             },
         };
         // "Inline" here means: the HTML shows it in place through a cid: link.
@@ -345,6 +344,22 @@ fn attachments_of(msg: &Message<'_>, html: Option<&str>) -> Vec<AttachmentInfo> 
         });
     }
     out
+}
+
+/// A file name from a mail, made safe to save: the sender picks it, so it
+/// may try to point somewhere else (`../../x`, `C:\\x`, `/etc/x`). Keeps only
+/// the last part, drops control characters, and refuses `.` and `..`.
+pub(crate) fn safe_file_name(raw: &str) -> Option<String> {
+    let last = raw.rsplit(['/', '\\']).next().unwrap_or("");
+    let clean: String = last
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+        .collect();
+    let clean = clean.trim().trim_end_matches('.').trim();
+    if clean.is_empty() || clean.chars().all(|c| c == '.') {
+        return None;
+    }
+    Some(clean.chars().take(200).collect())
 }
 
 /// Parses a whole mail. `uid`, flags and `size` are filled in by the caller.
@@ -433,6 +448,21 @@ pub(crate) fn preview_from_part(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn file_names_from_mail_cannot_point_elsewhere() {
+        use super::safe_file_name as f;
+        assert_eq!(f("report.pdf").as_deref(), Some("report.pdf"));
+        assert_eq!(f("../../Library/LaunchAgents/x.plist").as_deref(), Some("x.plist"));
+        assert_eq!(f("..\\..\\Windows\\evil.exe").as_deref(), Some("evil.exe"));
+        assert_eq!(f("C:\\x\\a.txt").as_deref(), Some("a.txt"));
+        assert_eq!(f("/etc/passwd").as_deref(), Some("passwd"));
+        assert_eq!(f("a\u{0}b\nc.txt").as_deref(), Some("abc.txt"));
+        assert_eq!(f(".."), None);
+        assert_eq!(f("../"), None);
+        assert_eq!(f("   "), None);
+        assert_eq!(f("Bericht Übersicht.pdf").as_deref(), Some("Bericht Übersicht.pdf"));
+    }
+
     use super::*;
 
     const ENCODED_SUBJECT: &[u8] = b"From: =?UTF-8?B?QWluYSBTw7hyZW5zZW4=?= <aina@example.test>\r\n\

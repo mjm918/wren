@@ -48,6 +48,15 @@ abstract class MailFiles {
   Future<void> open(String path);
 }
 
+/// [name] made safe to save: the last part only, no control characters,
+/// never `.` or `..`.
+String safeFileName(String name) {
+  final last = name.split(RegExp(r'[/\\]')).last;
+  final clean = last.replaceAll(RegExp(r'[\x00-\x1f\x7f:*?"<>|]'), '').trim().replaceAll(RegExp(r'\.+$'), '').trim();
+  if (clean.isEmpty || RegExp(r'^\.+$').hasMatch(clean)) return 'attachment';
+  return clean.length > 200 ? clean.substring(0, 200) : clean;
+}
+
 class SystemMailFiles implements MailFiles {
   @override
   Future<List<String>> pickFilesToAttach() async => [for (final f in await fs.openFiles(confirmButtonText: 'Attach')) f.path];
@@ -56,7 +65,12 @@ class SystemMailFiles implements MailFiles {
   Future<String?> pickSavePath(String suggestedName) async => (await fs.getSaveLocation(suggestedName: suggestedName))?.path;
 
   @override
-  Future<String> tempPath(String name) async => '${(await getTemporaryDirectory()).path}${Platform.pathSeparator}$name';
+  Future<String> tempPath(String name) async {
+    // A fresh folder each time, and only the last part of the name: the
+    // sender picks the name and it must not point anywhere else.
+    final dir = await (await getTemporaryDirectory()).createTemp('wren-file-');
+    return '${dir.path}${Platform.pathSeparator}${safeFileName(name)}';
+  }
 
   @override
   Future<void> open(String path) async {

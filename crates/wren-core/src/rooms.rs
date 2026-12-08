@@ -148,16 +148,18 @@ impl WrenCore {
                         .get_room(&found.room_id)
                         .is_some_and(|room| room.state() == RoomState::Joined);
                     if joined {
-                        session.remember_shared_room(&alias, &found.room_id);
+                        session.remember_shared_room(&alias, &found.room_id).await;
                         return Ok(found.room_id.to_string());
                     }
                     return session.join_shared_room(&alias).await;
                 }
                 Err(error) if error.client_api_error_kind() == Some(&ErrorKind::NotFound) => {}
                 Err(error) => {
-                    // No answer (offline?): a room we are in that carries
-                    // this address is good enough.
-                    if let Some(room_id) = session.joined_room_with_alias(&alias) {
+                    // No answer (offline?): the room the server named for
+                    // this address last time, if we are still in it. Not a
+                    // room that only says it has the address: anyone can
+                    // make a room say that.
+                    if let Some(room_id) = session.saved_shared_room(&alias).await {
                         return Ok(room_id.to_string());
                     }
                     return Err(error.into());
@@ -235,7 +237,7 @@ impl WrenCore {
             }
 
             wait_until_synced(&session, room.room_id()).await;
-            session.remember_shared_room(&alias, room.room_id());
+            session.remember_shared_room(&alias, room.room_id()).await;
             Ok(room.room_id().to_string())
         })
         .await
@@ -509,26 +511,42 @@ impl Session {
         (room.state() == RoomState::Joined).then_some(room_id)
     }
 
-    fn remember_shared_room(&self, alias: &RoomAliasId, room_id: &RoomId) {
+    /// Only for a room the server named for [alias] (or that we made with
+    /// it). Kept on disk too, for [Self::saved_shared_room].
+    async fn remember_shared_room(&self, alias: &RoomAliasId, room_id: &RoomId) {
         if let Ok(mut map) = self.shared_rooms.lock() {
             map.insert(alias.as_str().to_owned(), room_id.to_owned());
+        }
+        let key = shared_room_key(alias);
+        if let Err(error) = self
+            .client
+            .state_store()
+            .set_custom_value(&key, room_id.as_str().as_bytes().to_vec())
+            .await
+        {
+            tracing::debug!(%error, "could not save the shared room");
         }
     }
 
     /// A room we are in that says this is its address.
-    fn joined_room_with_alias(&self, alias: &RoomAliasId) -> Option<OwnedRoomId> {
-        self.client
-            .joined_rooms()
-            .into_iter()
-            .find(|room| room.canonical_alias().as_deref() == Some(alias))
-            .map(|room| room.room_id().to_owned())
+    /// The room the server named for [alias] before, if we are still in it.
+    async fn saved_shared_room(&self, alias: &RoomAliasId) -> Option<OwnedRoomId> {
+        let bytes = self
+            .client
+            .state_store()
+            .get_custom_value(&shared_room_key(alias))
+            .await
+            .ok()??;
+        let room_id = RoomId::parse(String::from_utf8(bytes).ok()?).ok()?;
+        let room = self.client.get_room(&room_id)?;
+        (room.state() == RoomState::Joined).then_some(room_id)
     }
 
     async fn join_shared_room(&self, alias: &RoomAliasId) -> Result<String> {
         let target: &RoomOrAliasId = alias.into();
         let room = self.client.join_room_by_id_or_alias(target, &[]).await?;
         wait_until_synced(self, room.room_id()).await;
-        self.remember_shared_room(alias, room.room_id());
+        self.remember_shared_room(alias, room.room_id()).await;
         Ok(room.room_id().to_string())
     }
 
@@ -821,4 +839,9 @@ async fn forget_if_wanted(room: &Room, types: &StdMutex<BTreeSet<String>>) -> bo
             false
         }
     }
+}
+
+/// Where the room for a shared address is saved in the local store.
+fn shared_room_key(alias: &RoomAliasId) -> Vec<u8> {
+    format!("wren.shared_room.{alias}").into_bytes()
 }
