@@ -51,8 +51,6 @@ skip Wren's own proxy and let yours send the requests on.
    services:
      proxy:
        profiles: ["own-proxy"]   # Wren's own proxy no longer starts
-     signin:
-       networks: [default, web]
      calls:
        networks: [default, web]
      homeserver:
@@ -64,7 +62,22 @@ skip Wren's own proxy and let yours send the requests on.
    ```
 
 3. `docker compose up -d`
-4. Send your team address to the three parts. For Caddy:
+4. Put your web server on `wren_edge`, the sign-in server's own network.
+   Don't put anything else on it: the sign-in server believes the visitor
+   address that comes from there. In your web server's compose file:
+
+   ```yaml
+   services:
+     caddy:                # your web server
+       networks: [default, wren_edge]
+   networks:
+     wren_edge:
+       external: true
+   ```
+
+   Or once, by hand: `docker network connect wren_edge <web server container>`.
+   That is lost when the container is made again.
+5. Send your team address to the three parts. For Caddy:
 
    ```
    team.example.com {

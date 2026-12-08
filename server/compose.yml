@@ -24,6 +24,7 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - proxy_data:/data
       - proxy_config:/config
+    networks: [default, edge]
     depends_on: [homeserver, signin, calls]
 
   signin:
@@ -33,6 +34,8 @@ services:
       - signin:/app/data
       - ./config/rauthy.toml:/app/config.toml:ro
       - ./config/bootstrap:/app/bootstrap:ro
+    # Only on "edge": nothing but the proxy can reach it.
+    networks: [edge]
 
   calls:
     image: livekit/livekit-server:latest
@@ -54,6 +57,16 @@ services:
       - ./config/tuwunel.toml:/etc/tuwunel.toml:ro
     environment:
       TUWUNEL_CONFIG: /etc/tuwunel.toml
+
+networks:
+  # Only the proxy and the sign-in server are on this network. The sign-in
+  # server believes the visitor address the proxy passes on only when the
+  # request comes from here, so nothing else may join it.
+  edge:
+    name: wren_edge
+    ipam:
+      config:
+        - subnet: ${WREN_EDGE_SUBNET:-10.213.77.0/28}
 
 volumes:
   homeserver:

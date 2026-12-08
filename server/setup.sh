@@ -27,9 +27,14 @@ ADMIN_PASSWORD="$(rand 24)"
 OIDC_SECRET="$(rand 64)"
 LK_KEY="wren$(rand 10)"
 LK_SECRET="$(rand 48)"
+# The proxy's own network to the sign-in server (see "edge" in compose.yml).
+EDGE_SUBNET="10.213.77.0/28"
 
 cat > .env <<ENV
 TEAM_DOMAIN=$DOMAIN
+# If this clashes with a network you already have, change it here and in
+# trusted_proxies in config/rauthy.toml.
+WREN_EDGE_SUBNET=$EDGE_SUBNET
 ENV
 
 cat > config/secrets.env <<ENV
@@ -55,7 +60,8 @@ port_http = 8080
 scheme = 'http'
 pub_url = '$DOMAIN'
 proxy_mode = true
-trusted_proxies = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']
+# Only the proxy's network: anyone else could fake the visitor's address.
+trusted_proxies = ['$EDGE_SUBNET']
 
 [webauthn]
 rp_id = '$DOMAIN'
