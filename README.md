@@ -149,8 +149,43 @@ cd wren/server && ./local-up.sh    # chat, sign-in and call servers on this comp
 cd ../app && flutter run -d macos
 ```
 
-**Set it up for your team:** a small cloud machine or an office computer is
-enough. See [server/README.md](server/README.md). It takes about 10 minutes.
+
+## Run your team's server
+
+Each team runs its own small server. It only ever stores locked data, so it
+can't read your messages, files or docs. Setting it up takes about 10 minutes.
+
+**You need:**
+
+- A Linux computer that is always on, with [Docker](https://docs.docker.com/engine/install/).
+  A small cloud machine with 2 GB of memory is enough for a small team.
+- A web address for it, like `team.example.com`, pointing at that computer
+  (a DNS "A" record).
+- These ports open: 80 and 443 (TCP), 443 (UDP), 7881 (TCP), and 50100 to
+  50200 (UDP) for calls.
+
+**Install it:**
+
+```sh
+git clone https://github.com/mjm918/wren.git
+cd wren/server
+./setup.sh team.example.com you@example.com   # makes the config and secrets, once
+docker compose up -d                          # starts everything
+```
+
+**Then:**
+
+1. Open `https://team.example.com/auth/v1/` and sign in with the email you
+   gave. The first password is in `config/secrets.env`.
+2. Add a passkey for yourself (Account, then MFA).
+3. Add your teammates under Users.
+4. Everyone opens the Wren app and types `team.example.com`.
+
+The server gets its HTTPS certificate by itself. To update it later:
+`docker compose pull && docker compose up -d`.
+
+Already running a web server on ports 80 and 443? Back-ups, email for
+invites, and more are in [server/README.md](server/README.md).
 
 ## How it is made
 

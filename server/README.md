@@ -37,6 +37,56 @@ docker compose up -d
 
 All four are open source. Three of them are written in Rust.
 
+## Already running a web server on this computer?
+
+If ports 80 and 443 already belong to a web server (Caddy, nginx, Traefik),
+skip Wren's own proxy and let yours send the requests on.
+
+1. Run `./setup.sh` as above.
+2. Next to `compose.yml`, make `compose.override.yml`. Docker reads it by
+   itself. Change `my-proxy-network` to the Docker network your web server
+   is on (`docker network ls`):
+
+   ```yaml
+   services:
+     proxy:
+       profiles: ["own-proxy"]   # Wren's own proxy no longer starts
+     signin:
+       networks: [default, web]
+     calls:
+       networks: [default, web]
+     homeserver:
+       networks: [default, web]
+   networks:
+     web:
+       name: my-proxy-network
+       external: true
+   ```
+
+3. `docker compose up -d`
+4. Send your team address to the three parts. For Caddy:
+
+   ```
+   team.example.com {
+   	handle /auth/* {
+   		reverse_proxy wren-signin-1:8080
+   	}
+   	handle_path /livekit/* {
+   		reverse_proxy wren-calls-1:7880
+   	}
+   	@chat path /_matrix/* /_tuwunel/* /.well-known/matrix/*
+   	handle @chat {
+   		reverse_proxy wren-homeserver-1:8008
+   	}
+   }
+   ```
+
+   Other web servers need the same four rules. `/livekit/` has to be cut off
+   the path before it reaches the call server, and WebSockets must pass.
+
+Calls still need ports 7881 (TCP) and 50100 to 50200 (UDP) open on the
+computer itself.
+
 ## Sending email from the sign-in server
 
 Invites and password resets need a mail server. Fill in the `[email]` part of
