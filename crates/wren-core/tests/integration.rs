@@ -2649,10 +2649,28 @@ async fn t19_taken_out_of_a_room_wipes_it() {
             .unwrap_or(0);
         assert!(!status.is_success() || events == 0, "server still gives history: {status} {body}");
 
-        // Still wiped after a restart.
+        // Still wiped after a restart. The app asks for the wipe on every
+        // start: the first sync may bring the left room back for a moment,
+        // with nothing in it the server still gives.
         t("shutdown", b.core.shutdown()).await;
         t("restore", b.core.restore()).await.unwrap().expect("session");
-        assert!(matches!(b.core.load_app_events(&room_id, &prefix).await, Err(WrenError::NotFound { .. })));
+        t("wipe on start", b.core.forget_rooms_when_left(vec![room_type.clone()]))
+            .await
+            .unwrap();
+        t("still wiped", async {
+            loop {
+                match b.core.load_app_events(&room_id, &prefix).await {
+                    Err(WrenError::NotFound { .. }) => break,
+                    Ok(events) => assert!(
+                        !events.iter().any(|e| e.content_json.contains(&secret)),
+                        "the old data came back after a restart"
+                    ),
+                    Err(_) => {}
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            }
+        })
+        .await;
 
         t("shutdown", a.core.shutdown()).await;
         t("shutdown", b.core.shutdown()).await;

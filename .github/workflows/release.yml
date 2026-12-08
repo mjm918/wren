@@ -14,13 +14,19 @@ name: Release
 # vX.Y.Z-build.N (N is the run number). Pushing a tag like v1.2.3 makes a
 # release for exactly that version. The release stays a hidden draft until
 # every build is done, so nobody ever sees a release with a missing file.
-# Changes to text and pictures only (*.md, docs/) do not make a release.
+# Changes to text, pictures or tests only do not make a release.
 
 on:
   push:
     branches: [main]
     tags: ["v*"]
-    paths-ignore: ["**.md", "docs/**", "LICENSE"]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "LICENSE"
+      - "crates/*/tests/**"
+      - "app/test/**"
+      - "app/integration_test/**"
   workflow_dispatch:
 
 # One release at a time, in order. A newer push waits; it never cancels a
