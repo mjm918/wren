@@ -137,13 +137,34 @@ mkdir -p "$STAGE"
 ditto "$APP" "$STAGE/$APP_NAME.app"
 ln -s /Applications "$STAGE/Applications"
 
+# hdiutil now and then says "Resource busy" (exit 16) while the system is
+# still scanning a new file, most often on build servers. Waiting and trying
+# again is the known fix.
+retry() {
+  local try=1
+  until "$@"; do
+    if (( try >= 5 )); then return 1; fi
+    echo "    $1 did not work (try $try of 5), again in $(( try * 5 ))s" >&2
+    sleep $(( try * 5 ))
+    try=$(( try + 1 ))
+  done
+}
+make_rw_dmg() {
+  rm -f "$WORK/rw.dmg"
+  hdiutil create -srcfolder "$STAGE" -volname "$APP_NAME" -fs HFS+ \
+    -format UDRW -size "${size_mb}m" "$WORK/rw.dmg" >/dev/null
+}
+compress_dmg() {
+  rm -f "$DMG"
+  hdiutil convert "$WORK/rw.dmg" -format UDZO -imagekey zlib-level=9 -o "$DMG" >/dev/null
+}
+
 # A writable disk image first, so the window can be arranged.
 size_mb=$(( $(du -sm "$STAGE" | cut -f1) + 40 ))
-hdiutil create -quiet -srcfolder "$STAGE" -volname "$APP_NAME" -fs HFS+ \
-  -format UDRW -size "${size_mb}m" "$WORK/rw.dmg"
+retry make_rw_dmg
 MOUNT="$WORK/mnt"
 mkdir -p "$MOUNT"
-hdiutil attach -quiet -readwrite -noverify -noautoopen -mountpoint "$MOUNT" "$WORK/rw.dmg"
+retry hdiutil attach -quiet -readwrite -noverify -noautoopen -mountpoint "$MOUNT" "$WORK/rw.dmg"
 
 if [[ "${WREN_DMG_LAYOUT:-1}" != "0" ]]; then
   # The app on the left, Applications on the right, big icons, no toolbar.
@@ -176,10 +197,10 @@ EOF
 fi
 rm -rf "$MOUNT/.fseventsd" "$MOUNT/.Trashes"
 sync
-hdiutil detach "$MOUNT" -quiet
+retry hdiutil detach "$MOUNT" || hdiutil detach "$MOUNT" -force
 MOUNT=""
 
-hdiutil convert -quiet "$WORK/rw.dmg" -format UDZO -imagekey zlib-level=9 -o "$DMG"
+retry compress_dmg
 if [[ -n "$IDENTITY" ]]; then
   dmg_args=(--force --timestamp=none --sign "$IDENTITY")
   [[ -n "$KEYCHAIN" ]] && dmg_args+=(--keychain "$KEYCHAIN")
