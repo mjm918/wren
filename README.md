@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="app/macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_256.png" width="128" height="128" alt="The Wren app icon: a brown wren on a cream tile">
+</p>
+
 <h1 align="center">Wren</h1>
 
 <p align="center">

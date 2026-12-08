@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- The Wren app icon. The Mac icon set and, through
+       scripts/make-icons.py, the Windows and Linux icons are made from it
+       with scripts/make-app-icon.sh. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff7ea"/>
+      <stop offset="1" stop-color="#f3e2c6"/>
+    </linearGradient>
+    <filter id="tile-shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.28"/>
+    </filter>
+    <filter id="bird-shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#5a3418" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)" filter="url(#tile-shadow)"/>
+  <g transform="translate(-22 4)">
+    <path filter="url(#bird-shadow)" fill="#7a4a2b" stroke="#7a4a2b" stroke-width="8" stroke-linejoin="round" d="
+      M 236.4 324.6
+      A 34 34 0 0 1 299.6 299.4
+      L 398 432
+      Q 414 456 438 430
+      C 488 372, 550 330, 630 322
+      C 700 316, 735 360, 748 398
+      L 832 424
+      L 752 452
+      C 790 530, 760 640, 680 700
+      C 600 760, 470 775, 390 735
+      C 320 700, 302 639, 290 580
+      Z"/>
+    <!-- wing -->
+    <path fill="#c98a52" d="M 652 560 C 610 630, 500 640, 400 548 C 480 500, 590 495, 652 560 Z"/>
+    <!-- eye -->
+    <circle cx="690" cy="410" r="19" fill="#fff7ea"/>
+  </g>
+</svg>
