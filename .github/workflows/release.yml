@@ -1,0 +1,222 @@
+name: Release
+
+# Push a tag like v0.1.0 and this builds Wren for macOS, Windows and Linux and
+# puts every file on one GitHub release:
+#
+#   Wren-X.Y.Z.dmg                          macOS (Apple silicon) installer
+#   Wren-X.Y.Z-mac.zip                      the same Mac app, as a zip
+#   Wren-X.Y.Z-windows-x64-setup.exe        Windows installer
+#   Wren-X.Y.Z-windows-x64.zip              Windows app folder
+#   Wren-X.Y.Z-linux-x64.AppImage/.deb/.tar.gz
+#   Wren-X.Y.Z-linux-arm64.AppImage/.deb/.tar.gz
+#
+# The version comes from the tag, the build number from the run. The release
+# stays a hidden draft until every build is done, so nobody ever sees a
+# release with a missing file.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  FLUTTER_VERSION: "3.41.6"
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  # The name of the Mac signing certificate (see scripts/make-signing-cert.sh).
+  MAC_CERT_NAME: Wren Release
+
+jobs:
+  draft:
+    name: Open a draft release
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read the version from the tag
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tags must look like v1.2.3 (got $GITHUB_REF_NAME)."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Open the draft
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+              --title "Wren $VERSION" \
+              --notes-file .github/release-notes.md --generate-notes
+          fi
+
+  macos:
+    name: Build for macOS
+    needs: draft
+    runs-on: macos-14
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.draft.outputs.version }}
+      BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      # The Mac app is universal (Apple silicon and Intel), so Rust builds
+      # for both.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/rust
+          key: release-macos
+
+      # macOS remembers what an app may do (microphone, camera, screen) by
+      # who signed it. Signed with the same certificate every time, Wren keeps
+      # those permissions when it is updated. Without the secrets (a fork)
+      # the app is signed ad-hoc.
+      - name: Load the Mac signing certificate
+        env:
+          P12: ${{ secrets.SIGNING_CERTIFICATE_P12 }}
+          P12_PASSWORD: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
+        run: |
+          if [[ -z "$P12" ]]; then echo "No certificate: signing ad-hoc."; exit 0; fi
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security import "$RUNNER_TEMP/signing.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          rm "$RUNNER_TEMP/signing.p12"
+          echo "MAC_SIGN_IDENTITY=$MAC_CERT_NAME" >> "$GITHUB_ENV"
+          echo "MAC_SIGN_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+
+      - name: Build, sign and pack
+        run: scripts/package-macos.sh "$VERSION" "$BUILD_NUMBER"
+
+      - name: Add the files to the release
+        run: gh release upload "$GITHUB_REF_NAME" "dist/Wren-$VERSION.dmg" "dist/Wren-$VERSION-mac.zip" --clobber
+
+  windows:
+    name: Build for Windows
+    needs: draft
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.draft.outputs.version }}
+      BUILD_NUMBER: ${{ github.run_number }}
+      # Build the crypto library without the NASM assembler.
+      AWS_LC_SYS_PREBUILT_NASM: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/rust
+          key: release-windows
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
+
+      # The window icon is made from the Mac icon, so both always match.
+      - name: Make the app icon
+        shell: bash
+        run: python scripts/make-icons.py windows
+
+      - name: Build and pack
+        shell: pwsh
+        run: scripts/package-windows.ps1 -Version $env:VERSION -BuildNumber $env:BUILD_NUMBER
+
+      - name: Add the files to the release
+        shell: bash
+        run: |
+          gh release upload "$GITHUB_REF_NAME" \
+            "dist/Wren-$VERSION-windows-x64-setup.exe" "dist/Wren-$VERSION-windows-x64.zip" --clobber
+
+  linux:
+    name: Build for Linux (${{ matrix.arch }})
+    needs: draft
+    # An older Ubuntu on purpose: what is built here also runs on newer systems.
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            os: ubuntu-22.04
+          - arch: arm64
+            os: ubuntu-22.04-arm
+    env:
+      VERSION: ${{ needs.draft.outputs.version }}
+      BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang lld llvm cmake ninja-build pkg-config libstdc++-12-dev \
+            libgtk-3-dev liblzma-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libpulse-dev \
+            dpkg-dev desktop-file-utils file
+
+      # There is no ready-made Flutter download for arm64 Linux, so both
+      # machines take Flutter from its git tag. Same version either way.
+      - name: Install Flutter
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/flutter/bin/flutter" config --no-analytics --no-cli-animations
+          "$RUNNER_TEMP/flutter/bin/flutter" --version
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/rust
+          key: release-linux-${{ matrix.arch }}
+
+      - name: Build and pack
+        run: scripts/package-linux.sh "$VERSION" "$BUILD_NUMBER"
+
+      - name: Add the files to the release
+        run: |
+          name="Wren-$VERSION-linux-${{ matrix.arch }}"
+          gh release upload "$GITHUB_REF_NAME" "dist/$name.AppImage" "dist/$name.deb" "dist/$name.tar.gz" --clobber
+
+  publish:
+    name: Publish the release
+    needs: [macos, windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest

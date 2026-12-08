@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Wren
+GenericName=Team chat
+Comment=Chat, meetings, docs, calendar, tasks and mail for your team, encrypted end to end
+Exec=wren %U
+Icon=com.wren.wren
+Terminal=false
+StartupNotify=true
+StartupWMClass=com.wren.wren
+Categories=Network;InstantMessaging;Chat;
+Keywords=chat;team;messenger;meeting;matrix;

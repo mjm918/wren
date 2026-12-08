@@ -1,0 +1,39 @@
+[package]
+name = "rust_lib_wren"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+flutter_rust_bridge = "=2.13.0"
+futures = "0.3"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "fs"] }
+wren-core = { path = "../../crates/wren-core" }
+wren-ai = { path = "../../crates/wren-ai" }
+wren-mail = { path = "../../crates/wren-mail" }
+wren-vault = { path = "../../crates/wren-vault" }
+wren-docs = { path = "../../crates/wren-docs" }
+getrandom = "0.4"
+serde_json = "1"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
+
+# The Matrix SDK is slow unless its crypto and database code is optimised,
+# even in a debug build of the app.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+
+# Code that runs only while building (macros, build scripts) is not stripped.
+# Stripped, with the macOS 12 target Xcode sets, rustc cannot load Rust's
+# macro libraries ("can't find crate for zeroize_derive").
+[profile.release.build-override]
+strip = false

@@ -1,0 +1,21 @@
+# Rust build output
+/crates/*/target/
+/app/rust/target/
+/target/
+
+# Release files made by scripts/package-*.sh
+/dist/
+
+# The server's passwords (also in server/.gitignore). Never commit these.
+/server/.local/
+/server/config/
+/server/.env
+
+# Signing certificates (see scripts/make-signing-cert.sh)
+*.p12
+SIGNING_CERTIFICATE_*.txt
+
+# Editors and the Mac
+.DS_Store
+.idea/
+.vscode/

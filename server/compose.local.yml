@@ -1,0 +1,67 @@
+# The whole team server on your own computer, to test everything end to end:
+# chat server, sign-in server (passkeys), call server, and a fake mailbox.
+# No TLS and test secrets only. Never use this on the internet.
+#
+#   ./local-up.sh            start (makes test secrets the first time)
+#   ./local-up.sh down       stop
+#   ./local-up.sh wipe       stop and delete all test data and secrets
+#
+# Chat server   http://localhost:8009
+# Sign-in       http://localhost:8080/auth/v1/
+# Calls         ws://localhost:7880
+# Test mailbox  http://localhost:1080
+name: wren-local
+
+services:
+  # One shared network box, so every part sees the others as "localhost",
+  # the same way your browser and the app do.
+  net:
+    image: busybox:stable
+    command: sleep infinity
+    stop_grace_period: 1s
+    ports:
+      - "127.0.0.1:8009:8009"
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:7880:7880"
+      - "127.0.0.1:7881:7881"
+      - "127.0.0.1:7882:7882/udp"
+
+  signin:
+    image: ghcr.io/sebadob/rauthy:0.38.2
+    network_mode: "service:net"
+    depends_on: [net, mail]
+    restart: unless-stopped
+    volumes:
+      - signin:/app/data
+      - ./.local/rauthy.toml:/app/config.toml:ro
+      - ./.local/bootstrap:/app/bootstrap:ro
+
+  calls:
+    image: livekit/livekit-server:latest
+    network_mode: "service:net"
+    depends_on: [net]
+    restart: unless-stopped
+    command: --config /etc/livekit.yaml
+    volumes:
+      - ./.local/livekit.yaml:/etc/livekit.yaml:ro
+
+  homeserver:
+    image: jevolk/tuwunel:latest
+    network_mode: "service:net"
+    depends_on: [signin, calls]
+    restart: unless-stopped
+    volumes:
+      - homeserver:/var/lib/tuwunel
+      - ./.local/tuwunel.toml:/etc/tuwunel.toml:ro
+    environment:
+      TUWUNEL_CONFIG: /etc/tuwunel.toml
+
+  mail:
+    image: marlonb/mailcrab:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1080:1080"
+
+volumes:
+  homeserver:
+  signin:

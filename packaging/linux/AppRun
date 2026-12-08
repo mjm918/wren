@@ -1,0 +1,5 @@
+#!/bin/sh
+# Starts Wren from inside the AppImage. The app's own libraries sit next to
+# it in usr/lib/wren/lib and are found through its built-in search path.
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/usr/lib/wren/wren" "$@"

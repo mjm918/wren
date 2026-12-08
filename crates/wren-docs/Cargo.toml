@@ -1,0 +1,22 @@
+[package]
+name = "wren-docs"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+description = "Live co-editing for Wren Docs, built on the Loro CRDT."
+license = "MIT"
+publish = false
+
+[lib]
+name = "wren_docs"
+path = "src/lib.rs"
+
+[dependencies]
+loro = "1.20"
+serde_json = "1"
+thiserror = "2"
+
+[dev-dependencies]
+# Only for the speed test: CPU time of this thread, so a busy machine does
+# not blur the numbers.
+libc = "0.2"

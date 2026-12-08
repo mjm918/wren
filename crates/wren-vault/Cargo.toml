@@ -1,0 +1,45 @@
+[package]
+name = "wren-vault"
+version = "0.1.0"
+edition = "2021"
+# 1.89 for `File::lock`.
+rust-version = "1.89"
+description = "Secret vault for the Wren team app, locked by the system keychain."
+license = "MIT"
+publish = false
+
+[lib]
+name = "wren_vault"
+path = "src/lib.rs"
+
+[dependencies]
+# The keyring 4 family: one small core crate plus one crate per system.
+# The `keyring` crate itself is now only a thin wrapper around these, and
+# its docs ask apps to use them directly. This is the same set that
+# `keyring` 4.2 turns on with its default `v1` feature.
+keyring-core = "1.1"
+# Encryption of vault.bin: XChaCha20-Poly1305.
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc", "zeroize"] }
+sha2 = "0.11"
+getrandom = "0.4"
+zeroize = "1.8"
+serde_json = "1"
+thiserror = "2"
+
+# macOS: the classic (file based) keychain. It works without a paid Apple
+# account. The "protected" (data protection) keychain is left off on purpose.
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
+
+# Windows: Credential Manager.
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-native-keyring-store = "1.1"
+
+# Linux and BSD: Secret Service over D-Bus (GNOME Keyring, KWallet, KeePassXC).
+# zbus is pure Rust, so no libdbus is needed to build or run. `crypto-rust`
+# keeps OpenSSL out too.
+[target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))'.dependencies]
+zbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
+
+[dev-dependencies]
+tempfile = "3"

@@ -1,0 +1,30 @@
+# Local test server. For building and testing Wren on your own computer only.
+# Not safe for real use: no TLS, a known sign-up code, and no sign-in server.
+#
+#   docker compose -f compose.dev.yml up -d
+#   docker compose -f compose.dev.yml down -v     (stop and wipe all test data)
+name: wren-dev
+
+services:
+  homeserver:
+    image: jevolk/tuwunel:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8008:8008"
+    volumes:
+      - homeserver:/var/lib/tuwunel
+    environment:
+      TUWUNEL_SERVER_NAME: localhost
+      TUWUNEL_DATABASE_PATH: /var/lib/tuwunel
+      TUWUNEL_ADDRESS: 0.0.0.0
+      TUWUNEL_PORT: 8008
+      TUWUNEL_MAX_REQUEST_SIZE: 52428800
+      TUWUNEL_ALLOW_REGISTRATION: "true"
+      TUWUNEL_REGISTRATION_TOKEN: wren-dev-token
+      TUWUNEL_ALLOW_FEDERATION: "false"
+      # No emoji is added to the names of new people.
+      TUWUNEL_NEW_USER_DISPLAYNAME_SUFFIX: ""
+      TUWUNEL_LOG: warn
+
+volumes:
+  homeserver:

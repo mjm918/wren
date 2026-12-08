@@ -1,0 +1,46 @@
+[package]
+name = "wren-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.96"
+description = "Matrix core for Wren: sessions, rooms, timelines, app data, encryption."
+license = "MIT"
+publish = false
+
+[dependencies]
+matrix-sdk = { version = "0.20.0", default-features = false, features = [
+    "e2e-encryption",
+    "automatic-room-key-forwarding",
+    "bundled-sqlite",
+    "rustls-aws-lc-rs",
+    "sso-login",
+    # Short encrypted messages straight to devices (who is where in a doc).
+    "experimental-send-custom-to-device",
+] }
+# Only for `crypto::CollectStrategy` (who gets a signal).
+matrix-sdk-base = { version = "0.20.0", default-features = false }
+matrix-sdk-ui = { version = "0.20.0", default-features = false, features = ["rustls-aws-lc-rs"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+futures = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+getrandom = "0.4"
+mime = "0.3"
+mime_guess = "2"
+tracing = "0.1"
+url = "2"
+
+[dev-dependencies]
+tempfile = "3"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "std"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "test-util"] }
+
+# Keep the debug build small and quick to link: no debug info for the
+# dependencies, line tables only for this crate.
+[profile.dev.package."*"]
+debug = false
+
+[profile.dev]
+debug = "line-tables-only"

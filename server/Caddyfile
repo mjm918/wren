@@ -1,0 +1,29 @@
+# One address for everything. Caddy gets and renews the HTTPS certificate.
+{$TEAM_DOMAIN} {
+	encode zstd gzip
+
+	# Sign-in server (Rauthy lives under /auth).
+	handle /auth/* {
+		reverse_proxy signin:8080
+	}
+
+	# Call server. The app and the chat server reach it under /livekit.
+	handle_path /livekit/* {
+		reverse_proxy calls:7880
+	}
+
+	# Chat server.
+	handle /_matrix/* {
+		reverse_proxy homeserver:8008
+	}
+	handle /_tuwunel/* {
+		reverse_proxy homeserver:8008
+	}
+	handle /.well-known/matrix/* {
+		reverse_proxy homeserver:8008
+	}
+
+	handle {
+		respond "This is a Wren team server. Open the Wren app and type this address." 200
+	}
+}

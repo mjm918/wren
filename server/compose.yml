@@ -1,0 +1,62 @@
+# Your team's own Wren server. Run ./setup.sh once, then:
+#   docker compose up -d
+#
+# What runs here:
+#   proxy       Caddy. Gets the HTTPS certificate by itself and sends each
+#               request to the right part below.
+#   homeserver  Tuwunel (Rust). Chats, files, and who is in which room.
+#               It only ever sees encrypted content.
+#   signin      Rauthy (Rust). Accounts, passkeys, roles and groups.
+#   calls       LiveKit. Carries the audio and video of meetings.
+name: wren
+
+services:
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      TEAM_DOMAIN: ${TEAM_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - proxy_data:/data
+      - proxy_config:/config
+    depends_on: [homeserver, signin, calls]
+
+  signin:
+    image: ghcr.io/sebadob/rauthy:0.38.2
+    restart: unless-stopped
+    volumes:
+      - signin:/app/data
+      - ./config/rauthy.toml:/app/config.toml:ro
+      - ./config/bootstrap:/app/bootstrap:ro
+
+  calls:
+    image: livekit/livekit-server:latest
+    restart: unless-stopped
+    command: --config /etc/livekit.yaml
+    ports:
+      - "7881:7881"
+      - "50100-50200:50100-50200/udp"
+    volumes:
+      - ./config/livekit.yaml:/etc/livekit.yaml:ro
+
+  homeserver:
+    image: jevolk/tuwunel:latest
+    restart: unless-stopped
+    stop_grace_period: 2m
+    depends_on: [signin, calls]
+    volumes:
+      - homeserver:/var/lib/tuwunel
+      - ./config/tuwunel.toml:/etc/tuwunel.toml:ro
+    environment:
+      TUWUNEL_CONFIG: /etc/tuwunel.toml
+
+volumes:
+  homeserver:
+  signin:
+  proxy_data:
+  proxy_config:

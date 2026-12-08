@@ -1,0 +1,230 @@
+name: CI
+
+# On every change:
+#   - check and test the Flutter app,
+#   - test the Rust crates (the chat core against a real Tuwunel server, the
+#     mail engine against a real GreenMail server, both in containers),
+#   - build the whole app on Linux, Windows and macOS.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: "3.41.6"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  flutter:
+    name: Flutter analyze and test
+    # The tests are written on a Mac and press Mac keys (⌘), so they run on
+    # a Mac here too. The build jobs below still prove Linux and Windows.
+    runs-on: macos-14
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Get packages
+        run: flutter pub get --enforce-lockfile
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
+  core:
+    name: Rust chat core (wren-core)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    services:
+      # The same test server as server/compose.dev.yml.
+      homeserver:
+        image: jevolk/tuwunel:latest
+        ports:
+          - 8008:8008
+        env:
+          TUWUNEL_SERVER_NAME: localhost
+          TUWUNEL_DATABASE_PATH: /var/lib/tuwunel
+          TUWUNEL_ADDRESS: 0.0.0.0
+          TUWUNEL_PORT: 8008
+          TUWUNEL_MAX_REQUEST_SIZE: 52428800
+          TUWUNEL_ALLOW_REGISTRATION: "true"
+          TUWUNEL_REGISTRATION_TOKEN: wren-dev-token
+          TUWUNEL_ALLOW_FEDERATION: "false"
+          TUWUNEL_NEW_USER_DISPLAYNAME_SUFFIX: ""
+          TUWUNEL_LOG: warn
+        options: >-
+          --health-cmd "tuwunel --health-check"
+          --health-interval 3s
+          --health-timeout 5s
+          --health-retries 40
+          --health-start-period 2s
+    defaults:
+      run:
+        working-directory: crates/wren-core
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/wren-core
+
+      - name: Wait for the test server
+        run: |
+          for _ in $(seq 60); do
+            curl -fsS http://127.0.0.1:8008/_matrix/client/versions >/dev/null && exit 0
+            sleep 2
+          done
+          echo "::error::The Tuwunel test server did not start."
+          exit 1
+
+      # t15 needs the full local stack with a call server (LiveKit), which
+      # CI does not run. Every other test runs against the server above.
+      - name: Test
+        env:
+          WREN_TEST_HOMESERVER: http://127.0.0.1:8008
+          WREN_TEST_REG_TOKEN: wren-dev-token
+        run: cargo test --locked -- --skip t15_call_tickets_on_the_full_stack
+
+  ai-mail:
+    name: Rust AI and mail (wren-ai, wren-mail)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    services:
+      # A real mail server with made-up accounts, as in crates/wren-mail/README.md.
+      mail:
+        image: greenmail/standalone:2.1.17
+        ports:
+          - 3025:3025
+          - 3143:3143
+          - 3465:3465
+          - 3993:3993
+        env:
+          GREENMAIL_OPTS: >-
+            -Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0
+            -Dgreenmail.users=aina:pw-aina@example.test,ben:pw-ben@example.test,cleo:pw-cleo@example.test,dan:pw-dan@example.test,eli:pw-eli@example.test,fay:pw-fay@example.test,gus:pw-gus@example.test,hana:pw-hana@example.test,ivo:pw-ivo@example.test,juno:pw-juno@example.test,kai:pw-kai@example.test,lena:pw-lena@example.test
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            crates/wren-ai
+            crates/wren-mail
+
+      # The tests that talk to real AI services skip themselves without keys.
+      - name: Test wren-ai
+        working-directory: crates/wren-ai
+        run: cargo test --locked
+
+      - name: Wait for the mail server
+        run: |
+          for _ in $(seq 60); do
+            (exec 3<>/dev/tcp/127.0.0.1/3143) 2>/dev/null && exit 0
+            sleep 2
+          done
+          echo "::error::The GreenMail test server did not start."
+          exit 1
+
+      - name: Test wren-mail
+        working-directory: crates/wren-mail
+        run: cargo test --locked
+
+  vault-docs:
+    name: Rust keys vault and live docs (wren-vault, wren-docs)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            crates/wren-vault
+            crates/wren-docs
+
+      # The test that uses the real system keychain is skipped (it is
+      # marked ignore); the rest use a key kept in memory.
+      - name: Test wren-vault
+        working-directory: crates/wren-vault
+        run: cargo test --locked
+
+      - name: Test wren-docs
+        working-directory: crates/wren-docs
+        run: cargo test --locked
+
+  build:
+    name: Build the app (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-22.04
+            target: linux
+          - name: Windows
+            os: windows-latest
+            target: windows
+          - name: macOS
+            os: macos-14
+            target: macos
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang lld llvm cmake ninja-build pkg-config libstdc++-12-dev \
+            libgtk-3-dev liblzma-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libpulse-dev
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/rust
+          key: ${{ matrix.target }}
+
+      - name: Build
+        working-directory: app
+        shell: bash
+        env:
+          # Windows: build the crypto library without the NASM assembler.
+          AWS_LC_SYS_PREBUILT_NASM: "1"
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter build ${{ matrix.target }} --release
