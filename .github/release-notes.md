@@ -15,6 +15,8 @@ first open:
 
 - **Mac:** open the app once and close the warning. Then go to
   System Settings → Privacy & Security and click **Open Anyway**.
+  Or run this once in Terminal:
+  `xattr -dr com.apple.quarantine /Applications/Wren.app`
 - **Windows:** on the blue "Windows protected your PC" box, click
   **More info**, then **Run anyway**.
 - **Linux (AppImage):** make the file runnable first:

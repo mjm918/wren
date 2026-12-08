@@ -1,7 +1,7 @@
 name: Release
 
-# Push a tag like v0.1.0 and this builds Wren for macOS, Windows and Linux and
-# puts every file on one GitHub release:
+# Every push to main builds Wren for macOS, Windows and Linux and puts every
+# file on a new GitHub release, marked as the latest:
 #
 #   Wren-X.Y.Z.dmg                          macOS (Apple silicon) installer
 #   Wren-X.Y.Z-mac.zip                      the same Mac app, as a zip
@@ -10,13 +10,24 @@ name: Release
 #   Wren-X.Y.Z-linux-x64.AppImage/.deb/.tar.gz
 #   Wren-X.Y.Z-linux-arm64.AppImage/.deb/.tar.gz
 #
-# The version comes from the tag, the build number from the run. The release
-# stays a hidden draft until every build is done, so nobody ever sees a
-# release with a missing file.
+# On main the version comes from app/pubspec.yaml and the release is tagged
+# vX.Y.Z-build.N (N is the run number). Pushing a tag like v1.2.3 makes a
+# release for exactly that version. The release stays a hidden draft until
+# every build is done, so nobody ever sees a release with a missing file.
+# Changes to text and pictures only (*.md, docs/) do not make a release.
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
+    paths-ignore: ["**.md", "docs/**", "LICENSE"]
+  workflow_dispatch:
+
+# One release at a time, in order. A newer push waits; it never cancels a
+# release that is half made.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -34,26 +45,38 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
 
-      - name: Read the version from the tag
+      - name: Work out the version and the release tag
         id: version
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            tag="$GITHUB_REF_NAME"
+            title="Wren $version"
+          else
+            version="$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' app/pubspec.yaml)"
+            tag="v$version-build.$GITHUB_RUN_NUMBER"
+            title="Wren $version (build $GITHUB_RUN_NUMBER)"
+          fi
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Tags must look like v1.2.3 (got $GITHUB_REF_NAME)."
+            echo "::error::The version must look like 1.2.3 (got '$version')."
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "title=$title" >> "$GITHUB_OUTPUT"
 
       - name: Open the draft
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+          TITLE: ${{ steps.version.outputs.title }}
         run: |
-          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
-              --title "Wren $VERSION" \
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" \
+              --title "$TITLE" \
               --notes-file .github/release-notes.md --generate-notes
           fi
 
@@ -64,6 +87,7 @@ jobs:
     timeout-minutes: 90
     env:
       VERSION: ${{ needs.draft.outputs.version }}
+      TAG: ${{ needs.draft.outputs.tag }}
       BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v7
@@ -111,7 +135,7 @@ jobs:
         run: scripts/package-macos.sh "$VERSION" "$BUILD_NUMBER"
 
       - name: Add the files to the release
-        run: gh release upload "$GITHUB_REF_NAME" "dist/Wren-$VERSION.dmg" "dist/Wren-$VERSION-mac.zip" --clobber
+        run: gh release upload "$TAG" "dist/Wren-$VERSION.dmg" "dist/Wren-$VERSION-mac.zip" --clobber
 
   windows:
     name: Build for Windows
@@ -120,6 +144,7 @@ jobs:
     timeout-minutes: 90
     env:
       VERSION: ${{ needs.draft.outputs.version }}
+      TAG: ${{ needs.draft.outputs.tag }}
       BUILD_NUMBER: ${{ github.run_number }}
       # Build the crypto library without the NASM assembler.
       AWS_LC_SYS_PREBUILT_NASM: "1"
@@ -158,7 +183,7 @@ jobs:
       - name: Add the files to the release
         shell: bash
         run: |
-          gh release upload "$GITHUB_REF_NAME" \
+          gh release upload "$TAG" \
             "dist/Wren-$VERSION-windows-x64-setup.exe" "dist/Wren-$VERSION-windows-x64.zip" --clobber
 
   linux:
@@ -177,6 +202,7 @@ jobs:
             os: ubuntu-22.04-arm
     env:
       VERSION: ${{ needs.draft.outputs.version }}
+      TAG: ${{ needs.draft.outputs.tag }}
       BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v7
@@ -214,11 +240,11 @@ jobs:
       - name: Add the files to the release
         run: |
           name="Wren-$VERSION-linux-${{ matrix.arch }}"
-          gh release upload "$GITHUB_REF_NAME" "dist/$name.AppImage" "dist/$name.deb" "dist/$name.tar.gz" --clobber
+          gh release upload "$TAG" "dist/$name.AppImage" "dist/$name.deb" "dist/$name.tar.gz" --clobber
 
   publish:
     name: Publish the release
-    needs: [macos, windows, linux]
+    needs: [draft, macos, windows, linux]
     runs-on: ubuntu-latest
     steps:
-      - run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+      - run: gh release edit "${{ needs.draft.outputs.tag }}" --draft=false --latest

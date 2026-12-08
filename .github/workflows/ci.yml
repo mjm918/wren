@@ -71,12 +71,8 @@ jobs:
           TUWUNEL_ALLOW_FEDERATION: "false"
           TUWUNEL_NEW_USER_DISPLAYNAME_SUFFIX: ""
           TUWUNEL_LOG: warn
-        options: >-
-          --health-cmd "tuwunel --health-check"
-          --health-interval 3s
-          --health-timeout 5s
-          --health-retries 40
-          --health-start-period 2s
+        # No health check here: the image has no command for one. The
+        # "Wait for the test server" step below asks the server itself.
     defaults:
       run:
         working-directory: crates/wren-core

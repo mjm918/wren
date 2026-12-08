@@ -12,6 +12,10 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/mjm918/wren/releases/latest"><b>Download for Mac, Windows and Linux</b></a>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/messenger.png" width="900" alt="Wren Messenger: a team chat with an AI catch-up of the last 14 messages, and the Ask AI panel open on the right">
 </p>
 
@@ -95,6 +99,34 @@ Contacts holds your team and your guests.
 Wren is new (version 0.1). The main features are tested against a real
 server, but expect rough edges. Bug reports help a lot.
 
+### Download
+
+Get the newest build from the
+[latest release](https://github.com/mjm918/wren/releases/latest). A new one
+comes out every time the code changes.
+
+| Your computer | File |
+| --- | --- |
+| Mac | `Wren-…dmg` |
+| Windows | `Wren-…-windows-x64-setup.exe` |
+| Linux | `Wren-…-linux-x64.AppImage`, or `.deb` for Ubuntu and Debian (`arm64` files for ARM) |
+
+The apps are not signed with paid certificates, so your system asks before the
+first open:
+
+- **Mac:** open the app once and close the warning. Then go to
+  System Settings → Privacy & Security and click **Open Anyway**.
+  Or run this once in Terminal:
+  `xattr -dr com.apple.quarantine /Applications/Wren.app`
+- **Windows:** on the blue "Windows protected your PC" box, click
+  **More info**, then **Run anyway**.
+- **Linux (AppImage):** make the file runnable first:
+  `chmod +x Wren-*.AppImage`
+
+Wren does not update itself yet. Download the new version from the same page.
+
+### Build it yourself
+
 You need [Flutter](https://docs.flutter.dev/get-started/install) 3.41 and
 [Rust](https://rustup.rs). For a server you also need Docker.
 
@@ -133,9 +165,11 @@ Wren speaks the open [Matrix](https://matrix.org) protocol under the hood.
 `crates/`. The tests that run against a real server are in
 `app/integration_test/`.
 
-**Installers:** `scripts/package-macos.sh`, `scripts/package-linux.sh` and
-`scripts/package-windows.ps1`. Pushing a tag like `v0.1.0` builds all three on
-GitHub and puts them on one release.
+**Installers:** every push to `main` builds the Mac, Windows and Linux
+installers on GitHub and puts them on a new release
+(`.github/workflows/release.yml`). To build one on your own computer:
+`scripts/package-macos.sh`, `scripts/package-linux.sh` or
+`scripts/package-windows.ps1`.
 
 ## Help make it better
 
