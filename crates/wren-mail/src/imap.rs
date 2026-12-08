@@ -95,6 +95,9 @@ pub(crate) struct Conn {
     pub session: Session,
     pub caps: Caps,
     pub last_used: Instant,
+    /// One of the client's few working slots, held while a call uses this
+    /// connection. None while it waits in the pool.
+    pub slot: Option<tokio::sync::OwnedSemaphorePermit>,
 }
 
 /// Accepts any certificate. Only reachable through the hidden test options.
@@ -344,6 +347,7 @@ async fn connect_inner(
         session,
         caps,
         last_used: Instant::now(),
+        slot: None,
     })
 }
 

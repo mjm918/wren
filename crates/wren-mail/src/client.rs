@@ -38,6 +38,10 @@ const MAX_WAIT: Duration = Duration::from_secs(25 * 60);
 const POLL_EVERY: Duration = Duration::from_secs(60);
 
 const POOL_MAX_IDLE: usize = 3;
+/// At most this many calls talk to the server at the same time; the rest
+/// wait their turn. Servers cap connections per account (Gmail: 15), and
+/// with the pool this keeps us at 8 or fewer.
+const MAX_BUSY: usize = 5;
 const POOL_MAX_AGE: Duration = Duration::from_secs(240);
 const POOL_CHECK_AFTER: Duration = Duration::from_secs(15);
 
@@ -80,14 +84,26 @@ struct CachedMail {
     raw: Arc<Vec<u8>>,
 }
 
-#[derive(Default)]
 struct Shared {
     /// Signed-in connections nobody is using right now.
     idle: Mutex<Vec<Conn>>,
+    /// Working slots: a call takes one before it takes a connection.
+    busy: Arc<tokio::sync::Semaphore>,
     /// The last few opened mails, so their attachments need no second download.
     mails: Mutex<VecDeque<CachedMail>>,
     /// What each watched folder looked like when we last looked.
     watched: Mutex<HashMap<String, FolderState>>,
+}
+
+impl Default for Shared {
+    fn default() -> Self {
+        Shared {
+            idle: Mutex::default(),
+            busy: Arc::new(tokio::sync::Semaphore::new(MAX_BUSY)),
+            mails: Mutex::default(),
+            watched: Mutex::default(),
+        }
+    }
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -779,7 +795,7 @@ async fn op_wait_idle(
         return Ok((conn, true));
     }
 
-    let Conn { session, caps, .. } = conn;
+    let Conn { session, caps, slot, .. } = conn;
     let mut handle = session.idle();
     handle.init().await.map_err(|e| imap_error(host, e))?;
     let outcome = {
@@ -803,6 +819,7 @@ async fn op_wait_idle(
         session,
         caps,
         last_used: Instant::now(),
+        slot,
     };
 
     let changed = matches!(outcome, IdleResponse::NewData(_));
@@ -849,6 +866,19 @@ impl MailClient {
 
     /// Takes a signed-in connection from the pool or opens a new one.
     async fn checkout(&self) -> Result<Conn, MailError> {
+        let slot = self
+            .shared
+            .busy
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|_| MailError::Other("the mail client is closing".to_string()))?;
+        let mut conn = self.checkout_conn().await?;
+        conn.slot = Some(slot);
+        Ok(conn)
+    }
+
+    async fn checkout_conn(&self) -> Result<Conn, MailError> {
         loop {
             let candidate = lock(&self.shared.idle).pop();
             let Some(mut conn) = candidate else {
@@ -872,6 +902,7 @@ impl MailClient {
 
     fn checkin(&self, mut conn: Conn) {
         conn.last_used = Instant::now();
+        conn.slot = None; // Free the slot for the next call.
         let mut pool = lock(&self.shared.idle);
         pool.retain(|c| c.last_used.elapsed() <= POOL_MAX_AGE);
         if pool.len() >= POOL_MAX_IDLE {
