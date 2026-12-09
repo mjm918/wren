@@ -76,8 +76,16 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; Wren updating itself runs this installer with /SILENT /relaunch=1 after it
+; quits (app/lib/updates/installer.dart). Open Wren again when done.
+Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: RelaunchAfterUpdate
 
 [Code]
+function RelaunchAfterUpdate(): Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:relaunch|0}') = '1');
+end;
+
 // Flutter apps need Microsoft's Visual C++ runtime. Most PCs have it. If this
 // one does not, say where to get it (it is free, from Microsoft).
 function VCRuntimeInstalled(): Boolean;

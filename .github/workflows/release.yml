@@ -260,5 +260,26 @@ jobs:
     name: Publish the release
     needs: [draft, macos, windows, linux]
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.draft.outputs.tag }}
+      VERSION: ${{ needs.draft.outputs.version }}
+      BUILD_NUMBER: ${{ github.run_number }}
     steps:
-      - run: gh release edit "${{ needs.draft.outputs.tag }}" --draft=false --latest
+      - uses: actions/checkout@v7
+
+      # wren-update.json tells installed copies of Wren about this release and
+      # lets them update themselves. It is signed with the Mac signing key, the
+      # same one the app checks it with (app/lib/updates/update_key.dart).
+      - name: Add the signed update file
+        env:
+          P12: ${{ secrets.SIGNING_CERTIFICATE_P12 }}
+          P12_PASSWORD: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
+        run: |
+          if [[ -z "$P12" ]]; then
+            echo "::warning::No signing certificate: no update file, so installed copies will not update to this release."
+            exit 0
+          fi
+          scripts/make-update-manifest.sh "$TAG" "$VERSION" "$BUILD_NUMBER" dist/wren-update.json
+          gh release upload "$TAG" dist/wren-update.json --clobber
+
+      - run: gh release edit "$TAG" --draft=false --latest

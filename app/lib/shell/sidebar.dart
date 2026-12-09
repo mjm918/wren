@@ -10,6 +10,7 @@ import '../platform/platform_info.dart' as os;
 import '../features/meetings/meetings_state.dart';
 import '../state/app_state.dart';
 import '../theme/tokens.dart';
+import '../updates/update_views.dart';
 import '../widgets/avatar.dart';
 import '../widgets/motion.dart';
 import '../widgets/pressable.dart';
@@ -85,6 +86,7 @@ class Sidebar extends ConsumerWidget {
                   },
                 ),
               const Spacer(),
+              const UpdateSidebarRow(),
               Padding(
                 padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
                 child: Row(

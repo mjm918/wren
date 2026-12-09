@@ -8,12 +8,13 @@ import '../features/ai/ai_setup_card.dart';
 import '../features/signin/signin_controller.dart';
 import '../state/app_state.dart';
 import '../theme/tokens.dart';
+import '../updates/update_views.dart';
 import '../widgets/avatar.dart';
 import '../widgets/controls.dart';
 import '../widgets/motion.dart';
 import '../widgets/surfaces.dart';
 
-/// Settings: who you are, how the app looks, and what AI it may use.
+/// Settings: who you are, how the app looks, updates, and what AI it may use.
 class SettingsSheet extends ConsumerStatefulWidget {
   const SettingsSheet({super.key});
 
@@ -148,6 +149,9 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                                 ],
                               ),
                             ),
+                            const SizedBox(height: 18),
+                            _Label('Updates'),
+                            const UpdateSettings(),
                             const SizedBox(height: 18),
                             _Label('AI and voice'),
                             AiSetupCard(canRemove: true, onError: (e) => setState(() => _aiError = e)),

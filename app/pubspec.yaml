@@ -53,6 +53,10 @@ dependencies:
   record: ^6.2.1
   audioplayers: ^6.7.1
   freezed_annotation: ^3.1.0
+  package_info_plus: ^9.0.1
+  http: ^1.6.0
+  crypto: ^3.0.8
+  pointycastle: ^4.0.0
 
 dev_dependencies:
   flutter_test:

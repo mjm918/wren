@@ -14,6 +14,7 @@ import 'shell/app_shell.dart';
 import 'src/rust/frb_generated.dart';
 import 'state/app_state.dart';
 import 'theme/tokens.dart';
+import 'updates/updates.dart';
 import 'widgets/surfaces.dart';
 
 Future<void> main() async {
@@ -120,6 +121,8 @@ class _RootState extends ConsumerState<_Root> {
 
   @override
   Widget build(BuildContext context) {
+    // Look for new versions from the start, signed in or not.
+    ref.listen(updateProvider, (_, _) {});
     if (!_ready) return const Scaffold(body: WindowGround(child: SizedBox.expand()));
     final signedIn = ref.watch(sessionProvider) != null;
     return AnimatedSwitcher(

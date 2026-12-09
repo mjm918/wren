@@ -127,7 +127,12 @@ first open:
 - **Linux (AppImage):** make the file runnable first:
   `chmod +x Wren-*.AppImage`
 
-Wren does not update itself yet. Download the new version from the same page.
+Wren updates itself. Every few hours it looks for a new version, downloads it
+in the background and checks it is signed by the Wren builds. Then
+**Restart to update** shows in the sidebar. This works for the Mac app, the
+Windows installer and the Linux AppImage. The `.deb`, `.tar.gz` and Windows
+`.zip` copies show a link to the download page instead. To turn off the
+downloads, open Settings, then Updates.
 
 ### Build it yourself
 
