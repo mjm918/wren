@@ -41,11 +41,13 @@ class _Server {
   final HttpServer _http;
   final Map<String, List<int>> files = {};
   final Map<String, int> status = {};
+  final Map<String, int> hits = {};
 
   static Future<_Server> start() async {
     final s = _Server._(await HttpServer.bind(InternetAddress.loopbackIPv4, 0));
     s._http.listen((req) async {
       final path = req.uri.path;
+      s.hits[path] = (s.hits[path] ?? 0) + 1;
       final code = s.status[path] ?? (s.files.containsKey(path) ? 200 : 404);
       req.response.statusCode = code;
       if (code == 200) req.response.add(s.files[path]!);
@@ -68,8 +70,11 @@ Map<String, dynamic> _release({required int build, required String url, required
     };
 
 class _FakeInstaller implements UpdateInstaller {
-  _FakeInstaller({this.why});
+  _FakeInstaller({this.why, this.refuse});
   final String? why;
+
+  /// What [prepare] throws, if anything.
+  final String? refuse;
   String? installed;
   Release? preparedFor;
 
@@ -77,6 +82,7 @@ class _FakeInstaller implements UpdateInstaller {
   Future<String?> whyNotSelf() async => why;
   @override
   Future<String> prepare(File file, Directory dir, Release release) async {
+    if (refuse != null) throw UpdateError(refuse!);
     preparedFor = release;
     return file.path;
   }
@@ -309,6 +315,70 @@ void main() {
       final s = c.read(updateProvider);
       expect(s.stage, UpdateStage.failed);
       expect(s.note, contains('not signed by Wren'));
+      expect(Directory('${dir.path}/updates/12').existsSync(), isFalse);
+    });
+
+    test('a download that does not check out is not fetched again', () async {
+      publish(12);
+      final c = container(_FakeInstaller(refuse: 'The new version is signed by someone else, so it was not installed.'));
+      await c.read(updateProvider.notifier).check();
+      expect(c.read(updateProvider).stage, UpdateStage.manual);
+      expect(c.read(updateProvider).note, contains('signed by someone else'));
+      await c.read(updateProvider.notifier).check();
+      expect(c.read(updateProvider).stage, UpdateStage.manual);
+      expect(server.hits['/Wren-0.1.0-mac.zip'], 1);
+    });
+
+    test('a swap that did not happen is not tried again by itself', () async {
+      publish(12);
+      final installer = _FakeInstaller();
+      final c = container(installer);
+      await c.read(updateProvider.notifier).check();
+      await c.read(updateProvider.notifier).restartToUpdate();
+      expect(installer.installed, isNotNull);
+      c.dispose();
+      // Wren starts again, still build 11: the swap failed.
+      final again = container(_FakeInstaller());
+      await again.read(updateProvider.notifier).check();
+      final s = again.read(updateProvider);
+      expect(s.stage, UpdateStage.manual);
+      expect(s.note, contains('could not put it in place'));
+    });
+
+    test('after an update the old download is removed', () async {
+      publish(12);
+      final c = container(_FakeInstaller());
+      await c.read(updateProvider.notifier).check();
+      await c.read(updateProvider.notifier).restartToUpdate();
+      c.dispose();
+      expect(Directory('${dir.path}/updates/12').existsSync(), isTrue);
+      // Wren starts again on build 12: it worked.
+      final again = container(_FakeInstaller(), build: 12);
+      await again.read(updateProvider.notifier).check();
+      expect(again.read(updateProvider).stage, UpdateStage.upToDate);
+      expect(Directory('${dir.path}/updates/12').existsSync(), isFalse);
+    });
+
+    test('a finished download is used again after a restart without updating', () async {
+      publish(12);
+      final c = container(_FakeInstaller());
+      await c.read(updateProvider.notifier).check();
+      c.dispose();
+      final again = container(_FakeInstaller());
+      await again.read(updateProvider.notifier).check();
+      expect(again.read(updateProvider).stage, UpdateStage.ready);
+      expect(server.hits['/Wren-0.1.0-mac.zip'], 1);
+    });
+
+    test('a download changed on disk is thrown away, not installed', () async {
+      publish(12);
+      final installer = _FakeInstaller();
+      final c = container(installer);
+      await c.read(updateProvider.notifier).check();
+      File('${dir.path}/updates/12/Wren-0.1.0-mac.zip').writeAsStringSync('swapped by someone');
+      await c.read(updateProvider.notifier).restartToUpdate();
+      expect(installer.installed, isNull);
+      expect(c.read(updateProvider).stage, UpdateStage.failed);
       expect(Directory('${dir.path}/updates/12').existsSync(), isFalse);
     });
 

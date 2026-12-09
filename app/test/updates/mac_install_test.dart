@@ -52,7 +52,9 @@ void main() {
     expect(marker.existsSync(), isTrue, reason: 'nothing may change while Wren still runs');
 
     await wren.exitCode;
-    for (var i = 0; i < 50 && marker.existsSync(); i++) {
+    // Done when the old copy (with the marker) is gone and the new one is in.
+    bool swapped() => !marker.existsSync() && !Directory('$running.old').existsSync() && Directory(running).existsSync();
+    for (var i = 0; i < 100 && !swapped(); i++) {
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }
     expect(marker.existsSync(), isFalse, reason: 'the new app should be in place');

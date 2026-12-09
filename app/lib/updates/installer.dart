@@ -127,6 +127,10 @@ class MacInstaller implements UpdateInstaller {
 
   @override
   Future<void> installAndQuit(String prepared) async {
+    // Check again: the unpacked app sat on disk since it was checked.
+    final req = await _requirement(appPath!);
+    final same = await Process.run('codesign', ['--verify', '--deep', '--strict', '-R', '=$req', prepared]);
+    if (req == null || same.exitCode != 0) throw const UpdateError('The new version changed on disk, so it was not installed.');
     final script = File('${File(prepared).parent.parent.path}/install.sh');
     await script.writeAsString(_swapScript);
     await Process.start(
@@ -148,7 +152,10 @@ while kill -0 "$pid" 2>/dev/null; do
 done
 old="$target.old"
 rm -rf "$old"
-if mv "$target" "$old"; then
+# Never move the app into a left-over folder of that name.
+if [ -e "$old" ]; then
+  :
+elif mv "$target" "$old"; then
   if mv "$next" "$target"; then
     rm -rf "$old"
   else
@@ -176,6 +183,11 @@ class WindowsInstaller implements UpdateInstaller {
     // zip has none, and replacing it is up to whoever unpacked it.
     final installed = File('${File(exePath).parent.path}\\unins000.exe');
     if (!await installed.exists()) return 'This copy was not installed with the Wren installer, so it cannot update itself.';
+    // Installed for all users (Program Files): the installer would need an
+    // administrator after Wren has quit. Leave that to a person.
+    if (!await _canWriteIn(File(exePath).parent)) {
+      return 'Wren is installed for everyone on this PC, so it cannot update itself.';
+    }
     return null;
   }
 
@@ -247,7 +259,14 @@ while kill -0 "$pid" 2>/dev/null; do
   i=$((i + 1)); [ "$i" -gt 600 ] && exit 1
   sleep 0.2
 done
-mv -f "$next" "$target" && chmod 755 "$target"
+# Copy next to the old one first, so the last step is one rename: a full
+# disk or a stop half way never leaves a cut-off AppImage.
+new="$target.new"
+if cp "$next" "$new" && chmod 755 "$new" && mv -f "$new" "$target"; then
+  rm -f "$next"
+else
+  rm -f "$new"
+fi
 [ "$relaunch" = 1 ] && nohup "$target" >/dev/null 2>&1 &
 exit 0
 ''';

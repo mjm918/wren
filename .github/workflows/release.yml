@@ -151,6 +151,15 @@ jobs:
       - name: Add the files to the release
         run: gh release upload "$TAG" "dist/Wren-$VERSION.dmg" "dist/Wren-$VERSION-mac.zip" --clobber
 
+      # The update file is signed over these hashes, taken from the files
+      # built here, not over whatever is on the release by the end.
+      - name: Keep the hash of the update file
+        run: cd dist && shasum -a 256 "Wren-$VERSION-mac.zip" > hashes-macos.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hashes-macos
+          path: dist/hashes-macos.txt
+
   windows:
     name: Build for Windows
     needs: draft
@@ -199,6 +208,16 @@ jobs:
         run: |
           gh release upload "$TAG" \
             "dist/Wren-$VERSION-windows-x64-setup.exe" "dist/Wren-$VERSION-windows-x64.zip" --clobber
+
+      # The update file is signed over these hashes, taken from the files
+      # built here, not over whatever is on the release by the end.
+      - name: Keep the hash of the update file
+        shell: bash
+        run: cd dist && sha256sum "Wren-$VERSION-windows-x64-setup.exe" > hashes-windows.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hashes-windows
+          path: dist/hashes-windows.txt
 
   linux:
     name: Build for Linux (${{ matrix.arch }})
@@ -256,6 +275,15 @@ jobs:
           name="Wren-$VERSION-linux-${{ matrix.arch }}"
           gh release upload "$TAG" "dist/$name.AppImage" "dist/$name.deb" "dist/$name.tar.gz" --clobber
 
+      # The update file is signed over these hashes, taken from the files
+      # built here, not over whatever is on the release by the end.
+      - name: Keep the hash of the update file
+        run: cd dist && sha256sum "Wren-$VERSION-linux-${{ matrix.arch }}.AppImage" > "hashes-linux-${{ matrix.arch }}.txt"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hashes-linux-${{ matrix.arch }}
+          path: dist/hashes-linux-${{ matrix.arch }}.txt
+
   publish:
     name: Publish the release
     needs: [draft, macos, windows, linux]
@@ -267,6 +295,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: hashes-*
+          path: dist/hashes
+          merge-multiple: true
+
       # wren-update.json tells installed copies of Wren about this release and
       # lets them update themselves. It is signed with the Mac signing key, the
       # same one the app checks it with (app/lib/updates/update_key.dart).
@@ -274,6 +308,7 @@ jobs:
         env:
           P12: ${{ secrets.SIGNING_CERTIFICATE_P12 }}
           P12_PASSWORD: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
+          HASHES_DIR: dist/hashes
         run: |
           if [[ -z "$P12" ]]; then
             echo "::warning::No signing certificate: no update file, so installed copies will not update to this release."

@@ -8,6 +8,11 @@
 # Needs: gh (signed in), openssl, python3, and in the environment the two
 # release secrets: P12 (the .p12 in base64) and P12_PASSWORD.
 # The release may still be a draft. Its files must all be uploaded.
+#
+# HASHES_DIR (set in CI): files of `sha256sum` lines made by the build jobs
+# from the files they built. Then those hashes are signed, and the script
+# stops if a file on the release is not the one that was built. Without it
+# (a run by hand) the hashes come from the release itself.
 set -euo pipefail
 
 TAG="${1:?tag}"
@@ -29,6 +34,15 @@ gh api "$api" >"$WORK/release.json"
 python3 - "$WORK/release.json" "$REPO" "$TAG" "$VERSION" "$BUILD" "$WORK" >"$WORK/payload.json" <<'PY'
 import hashlib, json, os, subprocess, sys
 release, repo, tag, version, build, work = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]), sys.argv[6]
+
+built = {}
+hashes_dir = os.environ.get("HASHES_DIR")
+if hashes_dir:
+    for fn in os.listdir(hashes_dir):
+        for line in open(os.path.join(hashes_dir, fn)):
+            if line.strip():
+                h, n = line.split(None, 1)
+                built[n.strip().lstrip("*")] = h.lower()
 
 def sha256_of(name):
     # GitHub gave no hash (it may not for drafts): download the file and hash it.
@@ -54,11 +68,20 @@ for key, name in wanted.items():
     if a is None:
         sys.exit(f"{name} is missing from the release")
     digest = a.get("digest") or ""
+    on_release = digest.split(":", 1)[1] if digest.startswith("sha256:") else None
+    if hashes_dir:
+        if name not in built:
+            sys.exit(f"{name}: no hash from the job that built it")
+        sha = built[name]
+        if (on_release or sha256_of(name)) != sha:
+            sys.exit(f"{name} on the release is not the file that was built. Not signing.")
+    else:
+        sha = on_release or sha256_of(name)
     files[key] = {
         # The address once the release is out (a draft's address changes).
         "url": f"https://github.com/{repo}/releases/download/{tag}/{name}",
         "size": a["size"],
-        "sha256": digest.split(":", 1)[1] if digest.startswith("sha256:") else sha256_of(name),
+        "sha256": sha,
     }
 payload = {
     "version": version,

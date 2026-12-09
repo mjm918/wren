@@ -194,6 +194,9 @@ Future<void> downloadFile(
   await part.rename(dest.path);
 }
 
+/// SHA-256 of a file on disk, in hex.
+Future<String> sha256OfFile(File file) async => (await crypto.sha256.bind(file.openRead()).first).toString();
+
 class _DigestCatcher implements Sink<crypto.Digest> {
   late crypto.Digest value;
   @override

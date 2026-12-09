@@ -149,6 +149,11 @@ class UpdateController extends Notifier<UpdateState> {
   String? _prepared;
   bool _busy = false;
   Future<void>? _loaded;
+  File? _download;
+
+  /// A build that could not be put in place: it is not tried again by
+  /// itself, people get the download page for it instead.
+  int? _failedBuild;
 
   @override
   UpdateState build() {
@@ -168,10 +173,28 @@ class UpdateController extends Notifier<UpdateState> {
     try {
       _running = await _env.current();
       final r = _running!;
+      await _tidy(r.$2);
       final auto = await _readAuto();
       if (ref.mounted) state = state.copyWith(current: '${r.$1} (build ${r.$2})', auto: auto);
     } on Object {
       // Not knowing the version only means the label stays empty.
+    }
+  }
+
+  /// Removes downloads of this build or older (an update that worked), and
+  /// notes a newer one that failed: marked `failed` when it did not check
+  /// out, or still `attempted` because the swap did not happen.
+  Future<void> _tidy(int running) async {
+    final root = await _env.folder();
+    if (!await root.exists()) return;
+    for (final dir in root.listSync().whereType<Directory>()) {
+      final build = int.tryParse(dir.uri.pathSegments.where((s) => s.isNotEmpty).last);
+      if (build == null) continue;
+      if (build <= running) {
+        await dir.delete(recursive: true);
+      } else if (File('${dir.path}/failed').existsSync() || File('${dir.path}/attempted').existsSync()) {
+        _failedBuild = build;
+      }
     }
   }
 
@@ -221,7 +244,9 @@ class UpdateController extends Notifier<UpdateState> {
       final key = _env.platform ?? platformKey();
       final why = release.files[key] == null
           ? 'There is no file for this computer in the new release.'
-          : await _env.installer.whyNotSelf();
+          : release.build == _failedBuild
+              ? 'Wren could not put it in place by itself. Get it from the download page.'
+              : await _env.installer.whyNotSelf();
       if (why != null) {
         state = state.copyWith(stage: UpdateStage.manual, note: why);
       } else if (state.auto) {
@@ -257,14 +282,27 @@ class UpdateController extends Notifier<UpdateState> {
       }
       await dir.create(recursive: true);
       final dest = File('${dir.path}/${file.name}');
-      var shown = 0.0;
-      await downloadFile(_env.client, file, dest, onProgress: (p) {
-        if (p - shown >= .01 || p >= 1) {
-          shown = p;
-          if (ref.mounted) state = state.copyWith(progress: p);
-        }
-      });
-      _prepared = await _env.installer.prepare(dest, dir, release);
+      // Downloaded before (Wren quit without restarting to update)?
+      final have = await dest.exists() && await sha256OfFile(dest) == file.sha256;
+      if (!have) {
+        var shown = 0.0;
+        await downloadFile(_env.client, file, dest, onProgress: (p) {
+          if (p - shown >= .01 || p >= 1) {
+            shown = p;
+            if (ref.mounted) state = state.copyWith(progress: p);
+          }
+        });
+      }
+      _download = dest;
+      try {
+        _prepared = await _env.installer.prepare(dest, dir, release);
+      } on UpdateError catch (e) {
+        // It downloaded fine but does not check out: do not fetch it again.
+        _failedBuild = release.build;
+        await File('${dir.path}/failed').writeAsString(e.message);
+        state = state.copyWith(stage: UpdateStage.manual, note: e.message);
+        return;
+      }
       state = state.copyWith(stage: UpdateStage.ready, progress: 1);
     } on UpdateError catch (e) {
       state = state.copyWith(stage: UpdateStage.failed, note: e.message);
@@ -281,6 +319,18 @@ class UpdateController extends Notifier<UpdateState> {
     if (state.stage != UpdateStage.ready || prepared == null) return;
     state = state.copyWith(stage: UpdateStage.installing);
     try {
+      // The download sat on disk since it was checked: check it again.
+      final release = state.release!;
+      final download = _download!;
+      final expected = release.files[_env.platform ?? platformKey()]!.sha256;
+      if (await sha256OfFile(download) != expected) {
+        await download.parent.delete(recursive: true);
+        _prepared = null;
+        state = state.copyWith(stage: UpdateStage.failed, note: 'The downloaded update changed on disk. It was thrown away.');
+        return;
+      }
+      // If Wren starts again still on the old build, this marks it failed.
+      await File('${download.parent.path}/attempted').writeAsString('');
       await _env.installer.installAndQuit(prepared);
     } on UpdateError catch (e) {
       state = state.copyWith(stage: UpdateStage.failed, note: e.message);
