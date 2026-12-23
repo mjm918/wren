@@ -41,7 +41,11 @@ async function knock(name) {
   await page.getByRole('button', { name: 'Ask to join' }).click();
   await heading(page, 'Waiting to be let in');
   step(`${name} asked`);
-  await page.getByText('encrypted').first().waitFor();
+  await page.getByText('encrypted').first().waitFor({ timeout: 15_000 }).catch(async (e) => {
+    console.log('  now:', (await page.locator('body').innerText()).replaceAll('\n', ' / ').slice(0, 400), page.problems.slice(0, 5));
+    if (pictures) await page.screenshot({ path: `${pictures}/stuck.png` });
+    throw e;
+  });
   step(`${name} was let in`);
   return page;
 }

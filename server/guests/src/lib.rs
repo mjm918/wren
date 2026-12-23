@@ -134,6 +134,12 @@ pub fn router(app: Shared) -> Router {
         .fallback_service(ServeDir::new(app.config.web.join("assets")))
         .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable")));
 
+    // The look of the sign-in server's pages. The proxy hands these out in place
+    // of Rauthy's own files, always under the same names (server/Caddyfile).
+    let signin = Router::new()
+        .fallback_service(ServeDir::new(app.config.web.join("signin")))
+        .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-cache")));
+
     let api = Router::new()
         .route("/host/{link}", put(host_put).get(host_watch))
         .route("/host/{link}/key", put(host_key))
@@ -155,6 +161,7 @@ pub fn router(app: Shared) -> Router {
     Router::new()
         .nest("/meet/api", api)
         .nest("/meet/assets", assets)
+        .nest("/meet/signin", signin)
         .route("/meet", get(page))
         .route("/meet/", get(page))
         .route("/meet/{link}", get(page))

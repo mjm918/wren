@@ -1,0 +1,622 @@
+/* Wren's look for the sign-in server (Rauthy). The proxy hands this file out
+   where Rauthy's pages ask for their colours (/auth/v1/theme/...), and the bird
+   (public/signin/logo.svg) where they ask for Rauthy's logo. See
+   server/Caddyfile. Rauthy itself stays as it is.
+
+   The same look as style.css and the app (app/lib/theme/tokens.dart).
+   Rauthy's page rules allow no pictures inside this file and no web fonts, so
+   the icons are files of their own.
+
+   "body:not(#_):not(#_)" matches every page. It only makes these rules count
+   more than Rauthy's own. Written for Rauthy 0.38. */
+@import './icons.css';
+
+/* ------------------------------------------------- the colours Rauthy knows */
+/* Hue, saturation and lightness, the way Rauthy wants them. */
+body {
+  --text: 240 3% 37%;
+  --text-high: 240 3% 12%;
+  --bg: 240 11% 98%;
+  --bg-high: 240 7% 90%;
+  --action: 214 92% 39%;
+  --accent: 214 92% 39%;
+  --error: 3 71% 41%;
+  --btn-text: white;
+  --theme-sun: currentColor;
+  --theme-moon: currentColor;
+  --border-radius: 9px;
+  color-scheme: light dark;
+}
+/* The switch on the page. light-dark() below follows color-scheme. */
+body.theme-light {
+  color-scheme: light;
+}
+/* Dark, twice: by that switch, and by the computer's setting. */
+body.theme-dark {
+  color-scheme: dark;
+  --text: 240 4% 67%;
+  --text-high: 240 11% 96%;
+  --bg: 240 3% 18%;
+  --bg-high: 240 3% 27%;
+  --action: 214 88% 70%;
+  --accent: 214 88% 70%;
+  --error: 4 100% 75%;
+}
+@media (prefers-color-scheme: dark) {
+  body:not(.theme-light) {
+    --text: 240 4% 67%;
+    --text-high: 240 11% 96%;
+    --bg: 240 3% 18%;
+    --bg-high: 240 3% 27%;
+    --action: 214 88% 70%;
+    --accent: 214 88% 70%;
+    --error: 4 100% 75%;
+  }
+}
+
+/* ------------------------------------------------------------ Wren's colours */
+body {
+  --w-accent: #0a6cf0;
+  --w-accent-over: #2279f1;
+  --w-red: #d1343b;
+  --w-red-over: #dc4a50;
+  --w-tx: light-dark(#1d1d1f, #f5f5f7);
+  --w-t2: light-dark(#5b5b60, #a8a8ae);
+  --w-f1: light-dark(#0000000a, #ffffff0f);
+  --w-f2: light-dark(#0000001a, #ffffff1f);
+  --w-f3: light-dark(#00000024, #ffffff2e);
+  --w-line: light-dark(#00000017, #ffffff17);
+  --w-glass: light-dark(#ffffffc4, #ffffff12);
+  --w-rim: light-dark(#0000001a, #ffffff24);
+  --w-pop: light-dark(#fafafc, #2c2c2f);
+  --w-field: light-dark(#ffffff, #0000003d);
+  --w-ring: light-dark(#0a6cf066, #6fb0ff80);
+  --w-shadow: 0 10px 28px light-dark(#00000014, #00000047);
+  --w-pop-shadow: 0 18px 50px light-dark(#00000033, #0000008c);
+  --w-ground: linear-gradient(155deg, light-dark(#f7f7f9, #2b2d32), light-dark(#efeff2, #212225) 52%, light-dark(#e5e6eb, #18181a));
+  --w-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body:not(#_):not(#_) {
+  color: var(--w-tx);
+  background: light-dark(#efeff2, #212225);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI Variable', 'Segoe UI', Roboto, Ubuntu, sans-serif;
+  --animate-zoom: w-appear 0.18s var(--w-ease);
+
+  /* Rauthy builds most of its parts from these. */
+  .ui-shell {
+    --ui-primary: hsl(var(--action));
+    --ui-text: var(--w-tx);
+    --ui-muted: var(--w-t2);
+    --ui-outline: var(--w-line);
+    --ui-tonal: var(--w-f2);
+    --ui-hover: var(--w-f1);
+    --ui-surface: var(--w-glass);
+    --ui-container: var(--w-f1);
+    --ui-field-height: 38px;
+    --ui-search-height: 38px;
+    --ui-button-height: 38px;
+    --ui-button-min-height: 38px;
+    color: var(--w-tx);
+  }
+  .public-page,
+  .account-shell,
+  .admin-shell {
+    background: var(--w-ground);
+  }
+  :focus-visible {
+    outline: 3px solid var(--w-ring);
+    outline-offset: 2px;
+  }
+
+  /* ---------------------------------------------------------------- buttons */
+  .ui-shell .admin-control,
+  .noAdmin button {
+    border: 0;
+    border-radius: 9px;
+    font-size: 14px;
+    font-weight: 550;
+    color: var(--w-tx);
+    transition: background-color 0.15s;
+    &:focus-visible {
+      outline: 3px solid var(--w-ring);
+      outline-offset: 2px;
+    }
+    &:disabled {
+      opacity: 0.45;
+    }
+  }
+  .ui-shell .admin-control:is([data-variant='l2'], [data-variant='l3']),
+  .forgotten .admin-control {
+    background: var(--w-f2);
+    &:hover {
+      background: var(--w-f3);
+    }
+  }
+  .ui-shell .admin-control[data-variant='l1'],
+  .admin-shell .admin-add-button > .admin-control,
+  .noAdmin button {
+    color: #fff;
+    background: var(--w-accent);
+    &:hover {
+      background: var(--w-accent-over);
+    }
+  }
+  .ui-shell .admin-control:is([data-variant='l1d'], [data-variant='l2d'], [data-variant='l3d']) {
+    color: #fff;
+    background: var(--w-red);
+    &:hover {
+      background: var(--w-red-over);
+    }
+  }
+  /* What is inside a button never takes a colour of its own. */
+  .ui-shell .admin-control > .children :is(div, span):not(.admin-select-trigger, .btnText, .optPopover, .tile, .muted, .tab, .avatar, .font-small, .record-badge) {
+    color: inherit;
+  }
+
+  /* ----------------------------------------------------------------- fields */
+  .ui-shell :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='hidden']), textarea) {
+    min-height: 38px;
+    padding-block: 8px;
+    border: 0.5px solid var(--w-rim);
+    border-radius: 9px;
+    color: var(--w-tx);
+    background: var(--w-field);
+    &:focus {
+      outline: 3px solid var(--w-ring);
+      outline-offset: 0;
+    }
+    &.invalid {
+      border-color: hsl(var(--error));
+    }
+  }
+  .ui-shell input::placeholder {
+    color: var(--w-t2);
+  }
+  .ui-shell .admin-field-label,
+  .ui-shell .admin-password-field .label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--w-t2);
+  }
+  .ui-shell .admin-password-field .btn {
+    top: 3px;
+    opacity: 1;
+    .admin-control {
+      height: 32px;
+      min-height: 32px;
+      color: var(--w-t2);
+      &:hover {
+        color: var(--w-tx);
+      }
+    }
+  }
+  .ui-shell select {
+    min-height: 32px;
+    border: 0;
+    border-radius: 9px;
+    color: var(--w-tx);
+    background-color: var(--w-f2);
+    option {
+      background: var(--w-pop);
+    }
+  }
+  /* A box with a field and a button in it. */
+  .admin-shell .admin-search {
+    border: 0.5px solid var(--w-rim);
+    border-radius: 9px;
+    background: var(--w-field);
+    &:focus-within {
+      outline: 3px solid var(--w-ring);
+    }
+    input[type='search'] {
+      min-height: 0;
+      border: 0;
+      border-radius: 0;
+      outline: 0;
+      background: none;
+    }
+    .options {
+      border-color: var(--w-line);
+    }
+    .admin-control,
+    .btnSearch {
+      border: 0;
+      border-radius: 0;
+      background: none;
+      &:hover {
+        background: var(--w-f1);
+      }
+    }
+  }
+  .ui-shell .value:has(> .name) {
+    padding-right: 3px;
+    border: 0.5px solid var(--w-rim);
+    background: var(--w-field);
+    .admin-control {
+      height: 30px;
+      min-height: 30px;
+      padding-inline: 12px;
+      border-radius: 7px;
+    }
+  }
+  .ui-shell .admin-checkbox input {
+    border: 0.5px solid var(--w-rim);
+    border-radius: 5px;
+    background: var(--w-f2);
+    &:checked {
+      background: var(--w-accent);
+    }
+    &::before {
+      background: #fff;
+    }
+  }
+  .switch input[aria-checked='true'] + .slider {
+    background: var(--w-accent);
+  }
+  .switch .slider::before {
+    background: #fff;
+  }
+
+  /* --------------------------------------------- drop-down lists and pop-ups */
+  .ui-shell .admin-select-trigger,
+  .ui-shell .admin-select-trigger[data-border='true'] {
+    border: 0;
+    border-radius: 9px;
+    color: var(--w-tx);
+    background: none;
+  }
+  .ui-shell .admin-control:has(> .children > .admin-select-trigger),
+  .level-filter.field > div > .admin-control {
+    background: var(--w-f2);
+    &:hover {
+      background: var(--w-f3);
+    }
+  }
+  [popover] {
+    border: 0.5px solid var(--w-rim);
+    border-radius: 12px;
+    background: var(--w-pop);
+    box-shadow: var(--w-pop-shadow);
+  }
+  .ui-shell .optPopover {
+    padding: 7px 10px;
+    border-radius: 7px;
+    color: var(--w-tx);
+    &[data-focus='true'],
+    &:hover {
+      color: var(--w-tx);
+      background: var(--w-f1);
+    }
+    &[aria-selected='true'] {
+      color: var(--w-tx);
+      font-weight: 600;
+      background: var(--w-f2);
+    }
+  }
+  .ui-shell .popoverOptions .admin-control {
+    height: auto;
+    min-height: 34px;
+  }
+  .tooltip {
+    border: 0;
+    border-radius: 7px;
+    font-size: 12px;
+  }
+  dialog {
+    border: 0.5px solid var(--w-rim);
+    border-radius: 18px;
+    background: var(--w-pop);
+    box-shadow: var(--w-pop-shadow);
+    > div {
+      box-shadow: none;
+    }
+    &::backdrop {
+      background: light-dark(#00000033, #0000006b);
+    }
+    .closeIcon:hover {
+      color: var(--w-tx);
+    }
+  }
+
+  /* -------------------------------- sign-in, register and the other cards */
+  .public-page .public-card {
+    padding: 30px 28px 26px;
+    border: 0.5px solid var(--w-rim);
+    border-radius: 18px;
+    background: var(--w-glass);
+    box-shadow: var(--w-shadow);
+    animation: w-rise 0.45s var(--w-ease);
+    :is(h1, h2) {
+      margin-top: 0;
+      font-size: 19px;
+      letter-spacing: -0.01em;
+    }
+    > p {
+      color: var(--w-t2);
+    }
+    .btn .admin-control {
+      width: 100%;
+    }
+    .providers .admin-control {
+      width: 100%;
+    }
+  }
+  .login-card {
+    .head {
+      position: relative;
+      justify-content: center;
+    }
+    .home {
+      position: absolute;
+      top: 0;
+      right: 0;
+      margin: 0;
+      color: var(--w-t2);
+    }
+    .logo,
+    .logo.default {
+      height: 56px;
+      margin: 0;
+    }
+    .logo.default {
+      width: 56px;
+    }
+    .name {
+      margin: 14px 0 18px;
+      text-align: center;
+    }
+    .forgotten {
+      margin: 10px 0 0;
+      .admin-control {
+        width: 100%;
+      }
+    }
+    .errMsg {
+      max-width: none;
+      text-align: center;
+    }
+    .success {
+      color: var(--w-tx);
+      text-align: center;
+    }
+    /* "User registration" is a link. Here it is a button like the others. */
+    .reg {
+      display: grid;
+      place-items: center;
+      height: 38px;
+      margin-top: 10px;
+      border-radius: 9px;
+      font-size: 14px;
+      font-weight: 550;
+      color: var(--w-tx);
+      text-decoration: none;
+      background: var(--w-f2);
+      transition: background-color 0.15s;
+      &:hover {
+        background: var(--w-f3);
+      }
+    }
+  }
+  .public-page .public-divider {
+    font-size: 12px;
+  }
+  .preferences > div:first-child > button.admin-control {
+    background: var(--w-f2);
+    &:hover {
+      background: var(--w-f3);
+    }
+  }
+
+  /* -------------------------------------------------------------- first page */
+  .home-card {
+    header {
+      gap: 14px;
+    }
+    #rauthy-heading {
+      margin: 0;
+      font-size: 0;
+      &::after {
+        content: 'Wren';
+        font-size: 19px;
+      }
+    }
+    .action {
+      min-height: 42px;
+      padding-block: 8px;
+      border: 0;
+      border-radius: 9px;
+      font-weight: 550;
+      color: var(--w-tx);
+      background: var(--w-f2);
+      &:hover {
+        background: var(--w-f3);
+      }
+    }
+    .action.account {
+      color: #fff;
+      background: var(--w-accent);
+      &:hover {
+        background: var(--w-accent-over);
+      }
+    }
+  }
+
+  /* --------------------------------------------------- account and admin pages */
+  .ui-shell .section {
+    border: 0.5px solid var(--w-rim);
+    border-radius: 14px;
+    background: var(--w-glass);
+  }
+  .account-shell footer {
+    border: 0;
+    background: none;
+  }
+  .account-shell .actions :is(a, button) {
+    min-height: 38px;
+    padding-inline: 12px;
+    font-size: 14px;
+    font-weight: 550;
+    color: var(--w-tx);
+    background: var(--w-f2);
+    &:hover {
+      background: var(--w-f3);
+    }
+  }
+  .admin-entity-symbol,
+  .admin-entity-symbol .font-large,
+  .navSub .avatar,
+  .navSub .avatar .font-small {
+    color: var(--w-t2);
+  }
+  .ui-shell .tabs {
+    background: var(--w-f1);
+    border-radius: 11px;
+    .admin-control[aria-current='step'] {
+      background: light-dark(#ffffff, #ffffff33);
+    }
+  }
+  .admin-location > span:first-of-type {
+    font-size: 0;
+    &::after {
+      content: 'Wren';
+      font-size: 12px;
+    }
+  }
+  #mainNav {
+    .brand-name {
+      font-size: 0;
+      line-height: 0;
+      &::before {
+        display: block;
+        content: 'Wren';
+        font-size: 17px;
+        line-height: 20px;
+        letter-spacing: -0.02em;
+      }
+    }
+    .menu > a[aria-current='page'] {
+      color: var(--w-tx);
+      background: var(--w-f2);
+    }
+    .bottom,
+    .admin-preference-controls {
+      border-color: var(--w-line);
+    }
+    .admin-preference-controls .admin-control {
+      background: none;
+      &:hover {
+        background: var(--w-f1);
+      }
+    }
+  }
+  .admin-workspace {
+    border: 0.5px solid var(--w-rim);
+    border-radius: 14px;
+    background: var(--w-glass);
+  }
+  /* Stays at the bottom while the page moves under it. */
+  :is(.admin-save-bar, .save-bar) {
+    background: light-dark(#fbfbfcf2, #303134f2);
+    backdrop-filter: blur(12px);
+  }
+  /* The colour Rauthy gives a "notice" is close to purple. */
+  [style*='51,69,255'],
+  [style*='51, 69, 255'] {
+    --event-color: var(--w-accent) !important;
+    &.admin-legend-dot {
+      background: var(--w-accent) !important;
+    }
+  }
+  .pagination :is(li[aria-current='page'] button, .current) {
+    color: var(--w-tx);
+  }
+  .back-bar .admin-control {
+    padding-inline: 10px 14px;
+    border-radius: 9px;
+    background: var(--w-f2);
+    &:hover {
+      background: var(--w-f3);
+    }
+  }
+  .record-badge {
+    border-radius: 6px;
+  }
+  .edit-picture {
+    border: 0;
+    color: var(--w-tx);
+    background: var(--w-pop);
+  }
+  .admin-tags-field > ul {
+    min-height: 38px;
+    border: 0.5px solid var(--w-rim);
+    background: var(--w-field);
+  }
+  .admin-events-toggle {
+    height: 32px;
+    border: 0;
+    font-weight: 550;
+    color: var(--w-tx);
+    background: var(--w-f2);
+    &:hover,
+    &[aria-expanded='true'] {
+      color: var(--w-tx);
+      background: var(--w-f3);
+    }
+  }
+  .navSub {
+    a[aria-current='page'] {
+      color: var(--w-tx);
+      background: var(--w-f2);
+    }
+    li.admin-record-row {
+      border: 0;
+      background: var(--w-f1);
+      .admin-control,
+      &:hover div {
+        color: var(--w-tx);
+      }
+      &:hover {
+        background: var(--w-f2);
+      }
+      &[aria-current='page'] {
+        background: var(--w-f3);
+        .admin-control {
+          background: none;
+        }
+      }
+    }
+  }
+}
+/* On a phone the side bar lies over the page. */
+@media (width < 800px) {
+  body:not(#_):not(#_) #mainNav {
+    background: var(--w-pop);
+  }
+}
+
+/* Without a mouse the sign to change your picture is always there, not faint. */
+@media (hover: none) {
+  body:not(#_):not(#_) .image-edit .edit-picture {
+    opacity: 1;
+  }
+}
+
+@keyframes w-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes w-appear {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body:not(#_):not(#_) * {
+    animation: none;
+    transition: none;
+  }
+}

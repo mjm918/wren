@@ -2,7 +2,7 @@
 //! server is needed: taking a guest out of the call is tested against the
 //! real one by server/guests/web/e2e.
 
-use std::time::Duration;
+use std::{fs, path::PathBuf, time::Duration};
 
 use axum::{
     body::Body,
@@ -20,12 +20,16 @@ const SECRET: &str = "a-test-secret-that-is-long-enough-for-hs256";
 const LINK: &str = "AAECAwQFBgcICQoLDA0OD8NhL8qwTn2L";
 
 fn app() -> Router {
+    app_with("/nowhere")
+}
+
+fn app_with(web: impl Into<PathBuf>) -> Router {
     router(App::new(Config {
         call_url: "wss://team.example.com/livekit".into(),
         call_api: "http://127.0.0.1:1".into(),
         api_key: KEY.into(),
         api_secret: SECRET.into(),
-        web: "/nowhere".into(),
+        web: web.into(),
     }))
 }
 
@@ -142,6 +146,29 @@ async fn the_page_is_locked_down_and_large_requests_are_refused() {
     let huge = Some(json!({"name": "x".repeat(20_000)}));
     assert_eq!(ask(&app, "POST", &format!("/links/{LINK}/knock"), "", huge).await.0, StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(ask(&app, "POST", &format!("/links/{LINK}/knock"), "", Some(json!({"name": " \u{200b} "}))).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+/// The proxy hands these out in place of the sign-in server's own files.
+#[tokio::test]
+async fn the_look_of_the_sign_in_pages_is_asked_for_again_each_time() {
+    let web = std::env::temp_dir().join(format!("wren-guests-look-{}", std::process::id()));
+    fs::create_dir_all(web.join("signin")).unwrap();
+    fs::write(web.join("index.html"), "the guest page").unwrap();
+    fs::write(web.join("signin/wren.css"), "body{}").unwrap();
+    fs::write(web.join("signin/logo.svg"), "<svg/>").unwrap();
+    let app = app_with(&web);
+    let get = |path: &str| app.clone().oneshot(Request::get(path).body(Body::empty()).unwrap());
+    for (name, kind) in [("wren.css", "text/css"), ("logo.svg", "image/svg+xml")] {
+        let reply = get(&format!("/meet/signin/{name}")).await.unwrap();
+        assert_eq!(reply.status(), StatusCode::OK);
+        assert_eq!(reply.headers()["content-type"], kind);
+        // One name for every version: a browser must not keep an old one.
+        assert_eq!(reply.headers()["cache-control"], "no-cache");
+    }
+    for path in ["/meet/signin/other.css", "/meet/signin/../index.html", "/meet/signin/%2e%2e/index.html"] {
+        assert_eq!(get(path).await.unwrap().status(), StatusCode::NOT_FOUND, "{path}");
+    }
+    fs::remove_dir_all(web).unwrap();
 }
 
 #[tokio::test]

@@ -1,11 +1,12 @@
 import { MicrophoneIcon, MicrophoneSlashIcon, VideoCameraIcon, VideoCameraSlashIcon } from '@phosphor-icons/react';
 import { DisconnectReason, type LocalTrack, type LocalVideoTrack, RoomEvent, createLocalAudioTrack, createLocalVideoTrack } from 'livekit-client';
-import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, type Ref, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiProblem, type GuestView, type Seat, isOpen, knock, leave, pass, watch } from './api';
 import { GuestCall, canCall } from './call';
 import { CallScreen } from './CallScreen';
 import { goodSecret, unlock } from './lock';
-import bird from './wren.svg';
+
+const bird = `${import.meta.env.BASE_URL}signin/logo.svg`;
 
 /** /meet/<link>#<secret> */
 function readLink(): { link: string; secret: string } | null {
@@ -313,10 +314,10 @@ function Preview({ name, media }: { name: string; media: Media }) {
   );
 }
 
-export function RoundButton({ on = true, active = false, end = false, label, onClick, children }: { on?: boolean; active?: boolean; end?: boolean; label: string; onClick: () => void; children: ReactNode }) {
+export function RoundButton({ on = true, active = false, end = false, label, onClick, children, ref }: { on?: boolean; active?: boolean; end?: boolean; label: string; onClick: () => void; children: ReactNode; ref?: Ref<HTMLButtonElement> }) {
   const look = end ? 'end' : active ? 'active' : on ? '' : 'off';
   return (
-    <button type="button" className={`round ${look}`} aria-label={label} title={label} onClick={onClick}>
+    <button type="button" ref={ref} className={`round ${look}`} aria-label={label} title={label} onClick={onClick}>
       {children}
     </button>
   );

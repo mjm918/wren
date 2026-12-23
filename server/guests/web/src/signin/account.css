@@ -1,0 +1,11 @@
+/* Rauthy's own pages (account, admin) sign in through a client Rauthy calls
+   "Rauthy". Its card gets this file, so it can say what it is for. */
+@import './wren.css';
+
+body:not(#_):not(#_) .login-card .name h2 {
+  font-size: 0;
+  &::after {
+    content: 'Wren account';
+    font-size: 19px;
+  }
+}

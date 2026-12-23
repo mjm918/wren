@@ -56,6 +56,7 @@ rp_name = 'Wren (local test)'
 
 [email]
 rauthy_admin_email = 'admin@localhost'
+sub_prefix = 'Wren'
 smtp_url = 'mail'
 smtp_port = 1025
 smtp_from = 'Wren <wren@localhost>'

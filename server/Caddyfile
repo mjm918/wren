@@ -7,6 +7,21 @@
 		reverse_proxy signin:8080
 	}
 
+	# Its pages in Wren's look: when they ask for their colours and their logo,
+	# they get ours, from guests/web. Rauthy itself is not changed.
+	handle /auth/v1/theme/*/* {
+		rewrite * /meet/signin/wren.css
+		reverse_proxy guests:8020
+	}
+	handle /auth/v1/theme/rauthy/* {
+		rewrite * /meet/signin/account.css
+		reverse_proxy guests:8020
+	}
+	handle /auth/v1/assets/rauthy_*.svg {
+		rewrite * /meet/signin/logo.svg
+		reverse_proxy guests:8020
+	}
+
 	# Call server. The app and the chat server reach it under /livekit.
 	handle_path /livekit/* {
 		reverse_proxy calls:7880
