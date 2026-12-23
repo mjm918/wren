@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../data/models.dart';
@@ -10,6 +9,7 @@ import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
@@ -194,7 +194,7 @@ class _ConversationState extends ConsumerState<Conversation> {
                   if (chat == null)
                     const SizedBox(width: 30)
                   else if (chat.kind == ChatKind.channel)
-                    const GlyphTile(icon: LucideIcons.hash, size: 30, iconSize: 16)
+                    const GlyphTile(icon: WIcons.hash, size: 30, iconSize: 16)
                   else
                     Avatar(name: chat.name, size: 30, ai: chat.kind == ChatKind.ai),
                   const SizedBox(width: 10),
@@ -206,7 +206,7 @@ class _ConversationState extends ConsumerState<Conversation> {
                         Text(chat?.name ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.title),
                         Row(
                           children: [
-                            Icon(LucideIcons.lock, size: 11, color: t.t2),
+                            Icon(WIcons.lock, size: 11, color: t.t2),
                             const SizedBox(width: 5),
                             Flexible(
                               child: Text(chat != null && chat.members > 0 ? '${chat.members} people, encrypted' : 'Encrypted', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption),
@@ -217,11 +217,11 @@ class _ConversationState extends ConsumerState<Conversation> {
                     ),
                   ),
                   if (chat != null && chat.kind != ChatKind.ai) ...[
-                    WIconButton(icon: LucideIcons.phone, label: 'Start a voice call', onTap: startCall == null ? null : () => startCall(chat, camera: false)),
-                    WIconButton(icon: LucideIcons.video, label: 'Start a video call', onTap: startCall == null ? null : () => startCall(chat, camera: true)),
+                    WIconButton(icon: WIcons.phone, label: 'Start a voice call', onTap: startCall == null ? null : () => startCall(chat, camera: false)),
+                    WIconButton(icon: WIcons.video, label: 'Start a video call', onTap: startCall == null ? null : () => startCall(chat, camera: true)),
                   ],
                   const SizedBox(width: 4),
-                  WButton(label: 'Ask AI', icon: LucideIcons.sparkle, primary: aiOpen, onTap: widget.onToggleAi),
+                  WButton(label: 'Ask AI', icon: WIcons.sparkle, primary: aiOpen, onTap: widget.onToggleAi),
                 ],
               ),
             ),
@@ -276,7 +276,7 @@ class _ConversationState extends ConsumerState<Conversation> {
           padding: const EdgeInsets.fromLTRB(14, 10, 16, 14),
           child: Row(
             children: [
-              WIconButton(icon: LucideIcons.plus, label: 'Add a file', size: 32, iconSize: 18, onTap: _recording ? null : _sendFile),
+              WIconButton(icon: WIcons.plus, label: 'Add a file', size: 32, iconSize: 18, onTap: _recording ? null : _sendFile),
               const SizedBox(width: 8),
               if (_recording)
                 Expanded(
@@ -290,7 +290,7 @@ class _ConversationState extends ConsumerState<Conversation> {
                     hint: 'Message ${chat?.name ?? ''}',
                     onSubmitted: (_) => _send(),
                     trailing: [
-                      WIconButton(icon: LucideIcons.mic, label: 'Record a voice message', onTap: ref.watch(voiceRecorderProvider) == null ? null : _startRecording),
+                      WIconButton(icon: WIcons.mic, label: 'Record a voice message', onTap: ref.watch(voiceRecorderProvider) == null ? null : _startRecording),
                       const SizedBox(width: 2),
                       Pressable(
                         onTap: _send,
@@ -301,7 +301,7 @@ class _ConversationState extends ConsumerState<Conversation> {
                           width: 28,
                           height: 28,
                           decoration: BoxDecoration(color: s.hovered ? Color.lerp(t.accent, Colors.white, .1) : t.accent, borderRadius: BorderRadius.circular(8)),
-                          child: const Icon(LucideIcons.arrowUp, size: 16, color: Colors.white),
+                          child: const Icon(WIcons.arrowUp, size: 16, color: Colors.white),
                         ),
                       ),
                     ],
@@ -336,7 +336,7 @@ class _RecordingBar extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(child: Waveform(playing: true, bars: 40, color: t.t3)),
           const SizedBox(width: 8),
-          WIconButton(icon: LucideIcons.x, label: 'Throw the recording away', onTap: onCancel),
+          WIconButton(icon: WIcons.x, label: 'Throw the recording away', onTap: onCancel),
           const SizedBox(width: 2),
           Pressable(
             onTap: onSend,
@@ -347,7 +347,7 @@ class _RecordingBar extends StatelessWidget {
               width: 28,
               height: 28,
               decoration: BoxDecoration(color: s.hovered ? Color.lerp(t.accent, Colors.white, .1) : t.accent, borderRadius: BorderRadius.circular(8)),
-              child: const Icon(LucideIcons.arrowUp, size: 16, color: Colors.white),
+              child: const Icon(WIcons.arrowUp, size: 16, color: Colors.white),
             ),
           ),
         ],
@@ -419,7 +419,7 @@ class _SmartRepliesState extends ConsumerState<SmartReplies> {
         runSpacing: 6,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Icon(LucideIcons.sparkle, size: 14, color: t.accentText),
+          Icon(WIcons.sparkle, size: 14, color: t.accentText),
           for (final (i, r) in replies.indexed)
             WButton(label: r, outlined: true, radius: 9, fontWeight: FontWeight.w400, onTap: () => widget.onPick(r)).pop(delayMs: 40 * i, origin: Alignment.centerLeft),
         ],
@@ -428,7 +428,7 @@ class _SmartRepliesState extends ConsumerState<SmartReplies> {
       content = Row(
         key: const ValueKey('loading'),
         children: [
-          Icon(LucideIcons.sparkle, size: 14, color: t.accentText),
+          Icon(WIcons.sparkle, size: 14, color: t.accentText),
           const SizedBox(width: 6),
           const ShimmerText('Thinking of replies…'),
         ],
@@ -437,7 +437,7 @@ class _SmartRepliesState extends ConsumerState<SmartReplies> {
       content = Row(
         key: const ValueKey('ask'),
         children: [
-          Icon(LucideIcons.sparkle, size: 14, color: t.accentText),
+          Icon(WIcons.sparkle, size: 14, color: t.accentText),
           const SizedBox(width: 6),
           WButton(label: 'Suggest replies', outlined: true, radius: 9, fontWeight: FontWeight.w400, onTap: () => _load(lastId)),
         ],
@@ -530,7 +530,7 @@ class _CatchUpCardState extends ConsumerState<CatchUpCard> {
         children: [
           Row(
             children: [
-              Icon(LucideIcons.sparkle, size: 16, color: t.accentText),
+              Icon(WIcons.sparkle, size: 16, color: t.accentText),
               const SizedBox(width: 8),
               Text('Catch up', style: t.bodyStrong),
               const SizedBox(width: 8),
@@ -554,13 +554,13 @@ class _CatchUpCardState extends ConsumerState<CatchUpCard> {
               padding: const EdgeInsets.only(left: 24),
               child: Row(
                 children: [
-                  if (done && speaker != null) ...[WButton(label: 'Listen', icon: LucideIcons.volume2, onTap: () => speaker.say(points.join(' '))), const SizedBox(width: 6)],
+                  if (done && speaker != null) ...[WButton(label: 'Listen', icon: WIcons.speaker, onTap: () => speaker.say(points.join(' '))), const SizedBox(width: 6)],
                   if (done && canTask && s.tasks.isNotEmpty)
                     _added != null
-                        ? WButton(label: _added == 1 ? 'Added 1 task' : 'Added $_added tasks', icon: LucideIcons.check)
+                        ? WButton(label: _added == 1 ? 'Added 1 task' : 'Added $_added tasks', icon: WIcons.check)
                         : WButton(label: s.tasks.length == 1 ? 'Make 1 task' : 'Make ${s.tasks.length} tasks', onTap: () => _makeTasks(s.tasks)),
                   const Spacer(),
-                  Icon(LucideIcons.lock, size: 11, color: t.t2),
+                  Icon(WIcons.lock, size: 11, color: t.t2),
                   const SizedBox(width: 5),
                   Flexible(
                     child: Text(ai.local ? 'Made on this $deviceWord' : 'Made by ${ai.modelName}', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption),

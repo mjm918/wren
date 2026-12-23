@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../theme/tokens.dart';
+import '../../../widgets/icons.dart';
 import '../../../widgets/pressable.dart';
 import '../../../widgets/surfaces.dart';
 
@@ -225,7 +225,7 @@ class PopRow extends StatelessWidget {
               const SizedBox(width: 8),
               Text(note!, style: t.caption),
             ],
-            if (checked) ...[const SizedBox(width: 8), Icon(LucideIcons.check, size: 14, color: t.accentText)],
+            if (checked) ...[const SizedBox(width: 8), Icon(WIcons.check, size: 14, color: t.accentText)],
           ],
         ),
       ),

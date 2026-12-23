@@ -1,19 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../data/chat_repository.dart';
 import '../data/models.dart';
+import '../widgets/icons.dart';
 
 /// The seven parts of the app, in sidebar order.
 enum Section {
-  messenger('Messenger', LucideIcons.messageCircle, 1),
-  meetings('Meetings', LucideIcons.video, 2),
-  calendar('Calendar', LucideIcons.calendar, 4),
-  docs('Docs', LucideIcons.fileText, 3),
-  contacts('Contacts', LucideIcons.users, 5),
-  email('Email', LucideIcons.mail, 5),
-  tasks('Tasks', LucideIcons.circleCheck, 4);
+  messenger('Messenger', WIcons.messageCircle, 1),
+  meetings('Meetings', WIcons.video, 2),
+  calendar('Calendar', WIcons.calendar, 4),
+  docs('Docs', WIcons.fileText, 3),
+  contacts('Contacts', WIcons.users, 5),
+  email('Email', WIcons.mail, 5),
+  tasks('Tasks', WIcons.circleCheck, 4);
 
   const Section(this.label, this.icon, this.buildStep);
   final String label;

@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 
 import 'call_models.dart';
+import 'guest_door.dart';
 import '../../platform/platform_info.dart' as os;
 
 /// Real calls over a LiveKit server.
@@ -57,7 +58,8 @@ class LiveKitCallConnector implements CallConnector {
     }
 
     lk.Room? room;
-    StreamSubscription<String>? keySub;
+    final key = ValueNotifier<CallKey>((key: ticket.e2eeKey, madeAt: ticket.keyMadeAt));
+    StreamSubscription<CallKey>? keySub;
     try {
       final keys = await lk.BaseKeyProvider.create();
       await keys.setSharedKey(ticket.e2eeKey);
@@ -68,7 +70,10 @@ class LiveKitCallConnector implements CallConnector {
       await room.connect(ticket.url, ticket.token).timeout(const Duration(seconds: 30));
       note('connected');
       // The room may get a newer secret while the call is on: switch to it.
-      keySub = ticket.laterKeys?.listen((key) => unawaited(keys.setSharedKey(key)), onError: (Object _) {});
+      keySub = ticket.laterKeys?.listen((newer) {
+        unawaited(keys.setSharedKey(newer.key));
+        key.value = newer;
+      }, onError: (Object _) {});
     } on Object catch (e) {
       note('could not connect (${e.runtimeType})');
       await keySub?.cancel();
@@ -77,7 +82,7 @@ class LiveKitCallConnector implements CallConnector {
       throw CallProblem(_why(e));
     }
 
-    final session = LiveKitCallSession._(room, _now(), pickScreen, keySub, nameOf, ticket.who);
+    final session = LiveKitCallSession._(room, _now(), pickScreen, key, ticket.changeKey, keySub, nameOf, ticket.who);
     // Turned on after joining, so a missing permission does not stop the call.
     if (mic) await session.setMic(true);
     if (camera) await session.setCamera(true);
@@ -93,8 +98,8 @@ class LiveKitCallConnector implements CallConnector {
   }
 }
 
-class LiveKitCallSession implements CallSession {
-  LiveKitCallSession._(this._room, this._startedAt, this._pickScreen, [this._keySub, this._nameOf, this._who]) {
+class LiveKitCallSession implements CallSession, KeyedCall {
+  LiveKitCallSession._(this._room, this._startedAt, this._pickScreen, this.key, this._changeKey, [this._keySub, this._nameOf, this._who]) {
     _state = ValueNotifier(_read());
     _room.addListener(_sync);
     _who?.addListener(_sync);
@@ -102,6 +107,7 @@ class LiveKitCallSession implements CallSession {
       ..on<lk.RoomEvent>((e) {
         if (e is lk.RoomDisconnectedEvent) _endedWhy = _whyEnded(e.reason);
         if (e is lk.DataReceivedEvent && e.topic == _handTopic) _hands[e.participantIdentity] = _handIn(e.data);
+        if (e is lk.DataReceivedEvent && e.topic == _whoTopic) unawaited(_sayName(e.participantIdentity).catchError((Object _) {}));
         if (e is lk.ParticipantDisconnectedEvent) _hands.remove(e.participant.identity);
         // Someone new does not know my hand is up: say it again.
         if (e is lk.ParticipantConnectedEvent && _myHand) unawaited(_sayHand().catchError((Object _) {}));
@@ -114,6 +120,16 @@ class LiveKitCallSession implements CallSession {
   static const _handTopic = 'wren.hand';
   final _hands = <String, bool>{};
   bool _myHand = false;
+
+  /// A guest's page knows teammates only by a code. It asks everyone's app
+  /// for the name, and each app answers, encrypted like the rest.
+  static const _whoTopic = 'wren.who', _nameTopic = 'wren.name';
+
+  Future<void> _sayName(String to) async {
+    final me = _room.localParticipant;
+    if (me == null || !to.startsWith(Guest.prefix)) return;
+    await me.publishData(utf8.encode(jsonEncode({'name': _name(me)})), reliable: true, topic: _nameTopic, destinationIdentities: [to]);
+  }
 
   static bool _handIn(List<int> data) {
     try {
@@ -136,8 +152,19 @@ class LiveKitCallSession implements CallSession {
 
   final lk.Room _room;
 
+  @visibleForTesting
+  lk.Room get room => _room;
+
   /// Follows the room's call secret for as long as the call is on.
-  final StreamSubscription<String>? _keySub;
+  final StreamSubscription<CallKey>? _keySub;
+
+  @override
+  final ValueNotifier<CallKey> key;
+  final Future<void> Function()? _changeKey;
+
+  @override
+  Future<void> changeKey() async => _changeKey?.call();
+
   final String? Function(String personId)? _nameOf;
 
   /// The call server's code of each device, to the person it belongs to.
@@ -182,6 +209,7 @@ class LiveKitCallSession implements CallSession {
     speaking: p.isSpeaking,
     screenSharing: p.isScreenShareEnabled(),
     isMe: isMe,
+    guest: p.identity.startsWith(Guest.prefix),
     handRaised: (isMe ? _myHand : (_hands[p.identity] ?? false)) || p.attributes['hand'] == '1',
   );
 

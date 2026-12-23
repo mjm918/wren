@@ -50,7 +50,9 @@ lines, read a message in your own language, or turn what was agreed into tasks.
 ### Meetings
 
 Encrypted voice and video calls with live captions. AI writes the notes and
-finds the action items, and one click puts them in Tasks.
+finds the action items, and one click puts them in Tasks. People without Wren
+can join from a browser with a guest link, once someone in the meeting lets them
+in.
 
 <p align="center"><img src="docs/screenshots/meetings.png" width="900" alt="A Wren video call with four people, live captions at the bottom and AI notes with action items on the right"></p>
 

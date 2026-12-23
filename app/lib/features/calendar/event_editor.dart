@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
 import 'calendar_look.dart';
@@ -331,7 +331,7 @@ class _EventEditorState extends ConsumerState<EventEditor> {
               child: Row(
                 children: [
                   Expanded(child: Text(isNew ? 'New event' : 'Edit event', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyStrong)),
-                  WIconButton(icon: LucideIcons.x, label: 'Close editor', onTap: widget.onClose),
+                  WIconButton(icon: WIcons.x, label: 'Close editor', onTap: widget.onClose),
                 ],
               ),
             ),
@@ -546,7 +546,7 @@ class _EventEditorState extends ConsumerState<EventEditor> {
                               width: 26,
                               height: 26,
                               decoration: BoxDecoration(color: s.hovered ? t.f3 : t.f2, shape: BoxShape.circle),
-                              child: Icon(LucideIcons.plus, size: 14, color: t.t2),
+                              child: Icon(WIcons.plus, size: 14, color: t.t2),
                             ),
                           ),
                         ),
@@ -791,7 +791,7 @@ class _Stepper extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        WIconButton(icon: LucideIcons.minus, label: 'Less $name', size: 22, iconSize: 12, onTap: value > min ? () => onChanged(value - 1) : null),
+        WIconButton(icon: WIcons.minus, label: 'Less $name', size: 22, iconSize: 12, onTap: value > min ? () => onChanged(value - 1) : null),
         ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 22),
           child: Text(
@@ -801,7 +801,7 @@ class _Stepper extends StatelessWidget {
             style: TextStyle(fontSize: 13, height: 1.2, fontWeight: FontWeight.w500, color: t.tx, fontFeatures: const [FontFeature.tabularFigures()]),
           ),
         ),
-        WIconButton(icon: LucideIcons.plus, label: 'More $name', size: 22, iconSize: 12, onTap: value < max ? () => onChanged(value + 1) : null),
+        WIconButton(icon: WIcons.plus, label: 'More $name', size: 22, iconSize: 12, onTap: value < max ? () => onChanged(value + 1) : null),
         const SizedBox(width: 6),
         Flexible(child: Text(unit, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.body)),
       ],

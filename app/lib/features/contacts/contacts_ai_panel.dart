@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
@@ -66,7 +66,7 @@ class _ContactsAiPanelState extends ConsumerState<ContactsAiPanel> {
               padding: const EdgeInsets.only(left: 14, right: 8),
               child: Row(
                 children: [
-                  Icon(LucideIcons.sparkle, size: 16, color: t.accentText),
+                  Icon(WIcons.sparkle, size: 16, color: t.accentText),
                   const SizedBox(width: 8),
                   Expanded(child: Text('Ask AI', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyStrong)),
                   if (ai != null)
@@ -78,13 +78,13 @@ class _ContactsAiPanelState extends ConsumerState<ContactsAiPanel> {
                         child: WButton(
                           label: ai.model,
                           height: 24,
-                          trailing: Icon(LucideIcons.chevronsUpDown, size: 11, color: t.t2),
+                          trailing: Icon(WIcons.chevronsUpDown, size: 11, color: t.t2),
                           onTap: ai.onPickModel,
                         ),
                       ),
                     ),
                   const SizedBox(width: 4),
-                  WIconButton(icon: LucideIcons.x, label: 'Close Ask AI', onTap: widget.onClose),
+                  WIconButton(icon: WIcons.x, label: 'Close Ask AI', onTap: widget.onClose),
                 ],
               ),
             ),
@@ -118,7 +118,7 @@ class _ContactsAiPanelState extends ConsumerState<ContactsAiPanel> {
                             width: 28,
                             height: 28,
                             decoration: BoxDecoration(color: t.accent, borderRadius: BorderRadius.circular(8)),
-                            child: const Icon(LucideIcons.arrowUp, size: 15, color: Colors.white),
+                            child: const Icon(WIcons.arrowUp, size: 15, color: Colors.white),
                           ),
                         ),
                       ],
@@ -151,7 +151,7 @@ class _NotSetUp extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const GlyphTile(icon: LucideIcons.sparkle, size: 44, iconSize: 20),
+            const GlyphTile(icon: WIcons.sparkle, size: 44, iconSize: 20),
             const SizedBox(height: 12),
             Text('AI is not set up yet', textAlign: TextAlign.center, style: t.bodyStrong),
             const SizedBox(height: 4),
@@ -207,7 +207,7 @@ class _Answer extends ConsumerWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text('Looking at', style: t.caption),
-                for (final s in ai.looking) FlexToken(label: s.label, icon: s.isChat ? LucideIcons.hash : LucideIcons.file),
+                for (final s in ai.looking) FlexToken(label: s.label, icon: s.isChat ? WIcons.hash : WIcons.file),
               ],
             ),
           if (quiet) ...[
@@ -277,7 +277,7 @@ class _Answer extends ConsumerWidget {
                 Gate(
                   on: ai.onReadAloud != null,
                   hint: 'Voice is not connected here yet',
-                  child: WButton(label: 'Read aloud', icon: LucideIcons.volume2, onTap: ai.onReadAloud),
+                  child: WButton(label: 'Read aloud', icon: WIcons.speaker, onTap: ai.onReadAloud),
                 ),
               ],
             ).rise(24),

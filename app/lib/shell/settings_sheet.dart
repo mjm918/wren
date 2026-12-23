@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../features/ai/ai_setup.dart';
 import '../features/ai/ai_setup_card.dart';
@@ -11,6 +10,7 @@ import '../theme/tokens.dart';
 import '../updates/update_views.dart';
 import '../widgets/avatar.dart';
 import '../widgets/controls.dart';
+import '../widgets/icons.dart';
 import '../widgets/motion.dart';
 import '../widgets/surfaces.dart';
 
@@ -80,7 +80,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                         child: Row(
                           children: [
                             Expanded(child: Text('Settings', style: t.title)),
-                            WIconButton(icon: LucideIcons.x, label: 'Close settings', onTap: _close),
+                            WIconButton(icon: WIcons.x, label: 'Close settings', onTap: _close),
                           ],
                         ),
                       ),

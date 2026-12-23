@@ -2,7 +2,6 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../data/models.dart';
@@ -12,6 +11,7 @@ import '../state/app_state.dart';
 import '../theme/tokens.dart';
 import '../updates/update_views.dart';
 import '../widgets/avatar.dart';
+import '../widgets/icons.dart';
 import '../widgets/motion.dart';
 import '../widgets/pressable.dart';
 import '../widgets/surfaces.dart';
@@ -77,7 +77,7 @@ class Sidebar extends ConsumerWidget {
                 ),
               for (final c in pinned)
                 SidebarRow(
-                  icon: c.kind == ChatKind.channel ? LucideIcons.hash : LucideIcons.messageCircle,
+                  icon: c.kind == ChatKind.channel ? WIcons.hash : WIcons.messageCircle,
                   label: c.name,
                   quiet: true,
                   onTap: () {
@@ -91,7 +91,7 @@ class Sidebar extends ConsumerWidget {
                 padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
                 child: Row(
                   children: [
-                    Icon(LucideIcons.lock, size: 12, color: t.t2),
+                    Icon(WIcons.lock, size: 12, color: t.t2),
                     const SizedBox(width: 7),
                     Flexible(child: Text('Encrypted end to end', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption)),
                   ],
@@ -210,7 +210,7 @@ class _WorkspaceRow extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Expanded(child: Text(team.isEmpty ? 'Wren' : team, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyStrong.copyWith(height: 1.2))),
-            Icon(LucideIcons.chevronsUpDown, size: 13, color: t.t3),
+            Icon(WIcons.chevronsUpDown, size: 13, color: t.t3),
           ],
         ),
       ),
@@ -240,7 +240,7 @@ class _SearchButton extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(LucideIcons.search, size: 14, color: t.t2),
+            Icon(WIcons.search, size: 14, color: t.t2),
             const SizedBox(width: 7),
             Expanded(child: Text('Search or ask AI', style: t.body.copyWith(color: t.t3, height: 1.2))),
             Text(os.shortcutLabel('K'), style: t.caption),
@@ -281,7 +281,7 @@ class _UserRow extends ConsumerWidget {
                 ],
               ),
             ),
-            Icon(LucideIcons.slidersHorizontal, size: 16, color: t.t2),
+            Icon(WIcons.settings, size: 16, color: t.t2),
           ],
         ),
       ),

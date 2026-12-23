@@ -3,12 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
@@ -80,7 +80,7 @@ class CalendarSide extends ConsumerWidget {
               child: Row(
                 children: [
                   Expanded(child: Text('Calendar', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.title)),
-                  WIconButton(icon: LucideIcons.plus, label: 'New event', onTap: onNew),
+                  WIconButton(icon: WIcons.plus, label: 'New event', onTap: onNew),
                 ],
               ),
             ),
@@ -109,7 +109,7 @@ class CalendarSide extends ConsumerWidget {
                       'Calendars',
                       padding: const EdgeInsets.fromLTRB(22, 14, 16, 2),
                       trailing: WIconButton(
-                        icon: LucideIcons.plus,
+                        icon: WIcons.plus,
                         label: 'New calendar',
                         size: 26,
                         iconSize: 14,
@@ -187,7 +187,7 @@ class CalendarSide extends ConsumerWidget {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Padding(padding: const EdgeInsets.only(top: 2), child: Icon(LucideIcons.lock, size: 12, color: t.t2)),
+                        Padding(padding: const EdgeInsets.only(top: 2), child: Icon(WIcons.lock, size: 12, color: t.t2)),
                         const SizedBox(width: 7),
                         Expanded(child: Text('Events are encrypted. The server cannot read them.', style: t.caption)),
                       ],
@@ -236,7 +236,7 @@ class _CalRow extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(child: Text(calendar.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.body.copyWith(height: 1.2))),
             if (onShare != null && s.hovered)
-              WIconButton(icon: LucideIcons.share, label: 'Share ${calendar.name}', size: 22, iconSize: 13, onTap: onShare)
+              WIconButton(icon: WIcons.share, label: 'Share ${calendar.name}', size: 22, iconSize: 13, onTap: onShare)
             else if (count > 0) ...[
               const SizedBox(width: 6),
               SwapText('$count', style: TextStyle(fontSize: 12, height: 1.2, color: t.t2, fontFeatures: const [FontFeature.tabularFigures()])),

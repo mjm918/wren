@@ -1,12 +1,12 @@
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/pressable.dart';
 import 'contact_models.dart';
 import 'contacts_logic.dart';
@@ -385,7 +385,7 @@ class _MembersSheetState extends ConsumerState<_MembersSheet> {
           radius: 9,
           autofocus: true,
           padding: const EdgeInsets.only(left: 8, right: 4),
-          leading: Icon(LucideIcons.search, size: 14, color: t.t2),
+          leading: Icon(WIcons.search, size: 14, color: t.t2),
         ),
         const SizedBox(height: 8),
         ConstrainedBox(
@@ -457,7 +457,7 @@ class _PickRow extends StatelessWidget {
               scale: picked ? 1 : 0,
               duration: const Duration(milliseconds: 220),
               curve: WMotion.spring,
-              child: Icon(LucideIcons.check, size: 16, color: t.accentText),
+              child: Icon(WIcons.check, size: 16, color: t.accentText),
             ),
           ],
         ),

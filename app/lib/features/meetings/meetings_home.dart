@@ -3,13 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../state/app_state.dart';
 import '../../state/clock.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/surfaces.dart';
 import 'call_models.dart';
@@ -134,7 +134,7 @@ class _MeetingsHomeState extends ConsumerState<MeetingsHome> {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
-                            Icon(LucideIcons.lock, size: 11, color: t.t2),
+                            Icon(WIcons.lock, size: 11, color: t.t2),
                             const SizedBox(width: 5),
                             Flexible(
                               child: Text('Calls are encrypted end to end', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption),
@@ -164,16 +164,16 @@ class _MeetingsHomeState extends ConsumerState<MeetingsHome> {
                             children: [
                               Expanded(
                                 child: _ActionCard(
-                                  icon: LucideIcons.video,
+                                  icon: WIcons.video,
                                   title: 'New meeting',
                                   text: 'Starts right away. Others join with the code.',
-                                  child: WButton(label: 'Start a meeting', icon: LucideIcons.video, primary: true, height: 30, expand: true, onTap: _startNew),
+                                  child: WButton(label: 'Start a meeting', icon: WIcons.video, primary: true, height: 30, expand: true, onTap: _startNew),
                                 ),
                               ),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: _ActionCard(
-                                  icon: LucideIcons.keyboard,
+                                  icon: WIcons.keyboard,
                                   title: 'Join with a code',
                                   text: _codeProblem ?? 'Type the code or paste the link you got.',
                                   problem: _codeProblem != null,
@@ -255,10 +255,10 @@ class _EndedNote extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
       child: Row(
         children: [
-          Icon(LucideIcons.triangleAlert, size: 14, color: t.warn),
+          Icon(WIcons.triangleAlert, size: 14, color: t.warn),
           const SizedBox(width: 8),
           Expanded(child: Text(text, style: t.body)),
-          WIconButton(icon: LucideIcons.x, label: 'Hide this', onTap: onClose),
+          WIconButton(icon: WIcons.x, label: 'Hide this', onTap: onClose),
         ],
       ),
     ).rise();
@@ -500,9 +500,9 @@ class _PrejoinState extends ConsumerState<_Prejoin> {
                                 WCard(
                                   child: Column(
                                     children: [
-                                      _SwitchRow(icon: _mic ? LucideIcons.mic : LucideIcons.micOff, label: 'Microphone', value: _mic, onChanged: (v) => setState(() => _mic = v)),
+                                      _SwitchRow(icon: _mic ? WIcons.mic : WIcons.micOff, label: 'Microphone', value: _mic, onChanged: (v) => setState(() => _mic = v)),
                                       const Hairline(indent: 38),
-                                      _SwitchRow(icon: _camera ? LucideIcons.video : LucideIcons.videoOff, label: 'Camera', value: _camera, onChanged: (v) => setState(() => _camera = v)),
+                                      _SwitchRow(icon: _camera ? WIcons.video : WIcons.videoOff, label: 'Camera', value: _camera, onChanged: (v) => setState(() => _camera = v)),
                                     ],
                                   ),
                                 ),
@@ -512,7 +512,7 @@ class _PrejoinState extends ConsumerState<_Prejoin> {
                                   children: [
                                     Padding(
                                       padding: const EdgeInsets.only(top: 2),
-                                      child: Icon(LucideIcons.lock, size: 11, color: t.t2),
+                                      child: Icon(WIcons.lock, size: 11, color: t.t2),
                                     ),
                                     const SizedBox(width: 6),
                                     Expanded(child: Text('End-to-end encrypted. Only people in the call can see and hear it.', style: t.caption.copyWith(height: 1.4))),

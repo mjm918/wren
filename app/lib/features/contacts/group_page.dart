@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import 'contact_models.dart';
@@ -40,9 +40,9 @@ class GroupPage extends ConsumerWidget {
         DragBar(
           padding: const EdgeInsets.only(left: 14, right: 12),
           children: [
-            WIconButton(icon: LucideIcons.chevronLeft, label: 'Previous group', onTap: canMove ? () => go(-1) : null),
+            WIconButton(icon: WIcons.chevronLeft, label: 'Previous group', onTap: canMove ? () => go(-1) : null),
             const SizedBox(width: 4),
-            WIconButton(icon: LucideIcons.chevronRight, label: 'Next group', onTap: canMove ? () => go(1) : null),
+            WIconButton(icon: WIcons.chevronRight, label: 'Next group', onTap: canMove ? () => go(1) : null),
             Expanded(
               child: IgnorePointer(
                 child: Padding(
@@ -51,11 +51,11 @@ class GroupPage extends ConsumerWidget {
                 ),
               ),
             ),
-            WIconButton(icon: LucideIcons.trash2, label: 'Delete group', onTap: () => deleteGroupWithConfirm(context, ref, group)),
+            WIconButton(icon: WIcons.trash, label: 'Delete group', onTap: () => deleteGroupWithConfirm(context, ref, group)),
             const SizedBox(width: 8),
             WButton(label: 'Rename', onTap: () => showGroupSheet(context, group: group)),
             const SizedBox(width: 8),
-            WButton(label: 'Ask AI', icon: LucideIcons.sparkle, primary: aiOpen, onTap: onToggleAi),
+            WButton(label: 'Ask AI', icon: WIcons.sparkle, primary: aiOpen, onTap: onToggleAi),
           ],
         ),
         Expanded(
@@ -99,7 +99,7 @@ class _GroupBody extends ConsumerWidget {
                   width: 96,
                   height: 96,
                   decoration: BoxDecoration(color: t.f2, borderRadius: BorderRadius.circular(26)),
-                  child: Icon(LucideIcons.users, size: 40, color: t.t2),
+                  child: Icon(WIcons.users, size: 40, color: t.t2),
                 ).pop(origin: Alignment.center),
                 const SizedBox(height: 12),
                 Text(
@@ -127,13 +127,13 @@ class _GroupBody extends ConsumerWidget {
                   on: messageMany != null && members.isNotEmpty,
                   hint: members.isEmpty ? 'No one in this group yet' : 'Chats are not connected here yet',
                   child: ActionCircle(
-                    icon: LucideIcons.messageCircle,
+                    icon: WIcons.messageCircle,
                     label: 'Message',
                     onTap: () => messageMany?.call([for (final e in members) e.person], group),
                   ),
                 ),
                 const SizedBox(width: 10),
-                ActionCircle(icon: LucideIcons.userRoundPlus, label: 'Add people', onTap: addPeople),
+                ActionCircle(icon: WIcons.userPlus, label: 'Add people', onTap: addPeople),
               ],
             ).rise(2),
             const SizedBox(height: 26),
@@ -237,7 +237,7 @@ class _MemberRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 6),
-          WIconButton(icon: LucideIcons.x, label: 'Take ${p.firstName} out of $groupName', size: 26, iconSize: 14, onTap: onRemove),
+          WIconButton(icon: WIcons.x, label: 'Take ${p.firstName} out of $groupName', size: 26, iconSize: 14, onTap: onRemove),
         ],
       ),
     );

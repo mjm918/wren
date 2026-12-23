@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 0.1.0+1
+version: 0.2.0+1
 
 environment:
   sdk: ^3.11.4
@@ -36,7 +36,6 @@ dependencies:
   cupertino_icons: ^1.0.8
   flutter_riverpod: ^3.3.2
   window_manager: ^0.5.2
-  lucide_icons_flutter: ^4.0.5
   flutter_animate: ^4.5.2
   rust_lib_wren:
     path: rust_builder
@@ -84,9 +83,17 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # Inter (SIL Open Font License, see assets/fonts/Inter/OFL.txt). Used on
-  # Linux only; the Mac and Windows use their system font.
   fonts:
+    # The app's icons (MIT, see assets/fonts/Phosphor/LICENSE), listed in
+    # lib/widgets/icons.dart. A release build keeps only the ones in use.
+    - family: PhosphorFill
+      fonts:
+        - asset: assets/fonts/Phosphor/Phosphor-Fill.ttf
+    - family: PhosphorBold
+      fonts:
+        - asset: assets/fonts/Phosphor/Phosphor-Bold.ttf
+    # Inter (SIL Open Font License, see assets/fonts/Inter/OFL.txt). Used on
+    # Linux only; the Mac and Windows use their system font.
     - family: Inter
       fonts:
         - asset: assets/fonts/Inter/Inter-Regular.ttf

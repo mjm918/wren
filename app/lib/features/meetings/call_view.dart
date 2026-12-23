@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../state/app_state.dart';
@@ -13,11 +12,14 @@ import '../../state/clock.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
 import 'call_models.dart';
 import 'call_stage.dart';
+import 'guests_state.dart';
+import 'guests_ui.dart';
 import 'meetings_state.dart';
 import 'notes_panel.dart';
 
@@ -118,7 +120,8 @@ class _Main extends ConsumerWidget {
               speakerView: layout == 1,
               aiTile: ai != null,
               inviteCode: code,
-              onCopyInvite: code == null ? null : () => Clipboard.setData(ClipboardData(text: code)),
+              onCopyInvite: code == null ? null : () => Clipboard.setData(ClipboardData(text: code)).then((_) => true),
+              onCopyGuestLink: ref.watch(callGuestsProvider.select((g) => g.possible)) ? () => copyGuestLink(ref) : null,
             ),
           ),
         ),
@@ -133,10 +136,10 @@ class _Main extends ConsumerWidget {
                 )
               : const SizedBox(width: double.infinity),
         ),
-        if (snap.problem != null)
+        if (snap.problem ?? ref.watch(callGuestsProvider.select((g) => g.problem)) case final problem?)
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-            child: _Problem(text: snap.problem!),
+            child: _Problem(text: problem),
           ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
@@ -178,7 +181,7 @@ class _Header extends ConsumerWidget {
           child: LayoutBuilder(
             builder: (context, box) => Row(
               children: [
-                const GlyphTile(icon: LucideIcons.video, size: 30, iconSize: 16),
+                const GlyphTile(icon: WIcons.video, size: 30, iconSize: 16),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -188,7 +191,7 @@ class _Header extends ConsumerWidget {
                       Text(call.target.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.title),
                       Row(
                         children: [
-                          Icon(snap.encrypted ? LucideIcons.lock : LucideIcons.lockOpen, size: 11, color: snap.encrypted ? t.t2 : t.warn),
+                          Icon(snap.encrypted ? WIcons.lock : WIcons.lockOpen, size: 11, color: snap.encrypted ? t.t2 : t.warn),
                           const SizedBox(width: 5),
                           Flexible(
                             child: snap.phase == CallPhase.reconnecting
@@ -210,7 +213,8 @@ class _Header extends ConsumerWidget {
                   child: Segmented(items: const ['Grid', 'Speaker'], index: layout, onChanged: (i) => ref.set(callLayoutProvider, i)),
                 ),
                 const SizedBox(width: 14),
-                WButton(label: 'AI notes', icon: LucideIcons.sparkle, primary: notesOpen, onTap: onToggleNotes),
+                if (call.meeting case final meeting?) ...[InviteButton(code: meeting.code, small: box.maxWidth < 700), const SizedBox(width: 10)],
+                WButton(label: 'AI notes', icon: WIcons.sparkle, primary: notesOpen, onTap: onToggleNotes),
                 if (box.maxWidth >= 560) ...[const SizedBox(width: 10), WButton(label: 'Leave', danger: true, onTap: () => ref.read(activeCallProvider.notifier).leave())],
               ],
             ),
@@ -264,7 +268,7 @@ class _Problem extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Icon(LucideIcons.triangleAlert, size: 14, color: t.warn),
+        Icon(WIcons.triangleAlert, size: 14, color: t.warn),
         const SizedBox(width: 7),
         Flexible(
           child: Text(
@@ -293,7 +297,7 @@ class _CaptionsBar extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         child: Row(
           children: [
-            const GlyphTile(icon: LucideIcons.captions, size: 28, iconSize: 15),
+            const GlyphTile(icon: WIcons.captions, size: 28, iconSize: 15),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -335,7 +339,7 @@ class _CaptionsBar extends ConsumerWidget {
       child: Row(
         children: [
           if (line == null)
-            const GlyphTile(icon: LucideIcons.captions, size: 28, iconSize: 15)
+            const GlyphTile(icon: WIcons.captions, size: 28, iconSize: 15)
           else
             Avatar(
               name: line.speakerName,
@@ -463,7 +467,7 @@ class _LanguageButtonState extends ConsumerState<_LanguageButton> {
                                             Expanded(
                                               child: Text(l, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.body),
                                             ),
-                                            if (l == language) Icon(LucideIcons.check, size: 14, color: t.accentText),
+                                            if (l == language) Icon(WIcons.check, size: 14, color: t.accentText),
                                           ],
                                         ),
                                       ),
@@ -484,7 +488,7 @@ class _LanguageButtonState extends ConsumerState<_LanguageButton> {
           label: 'Caption language: $language',
           child: WButton(
             label: language,
-            trailing: Icon(LucideIcons.chevronsUpDown, size: 11, color: t.t2),
+            trailing: Icon(WIcons.chevronsUpDown, size: 11, color: t.t2),
             onTap: _menu.toggle,
           ),
         ),
@@ -515,27 +519,27 @@ class _Controls extends ConsumerWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _RoundButton(icon: mic ? LucideIcons.mic : LucideIcons.micOff, label: mic ? 'Mute' : 'Unmute', look: mic ? _Look.plain : _Look.off, onTap: () => s.setMic(!mic)),
+          _RoundButton(icon: mic ? WIcons.mic : WIcons.micOff, label: mic ? 'Mute' : 'Unmute', look: mic ? _Look.plain : _Look.off, onTap: () => s.setMic(!mic)),
           const SizedBox(width: 10),
-          _RoundButton(icon: cam ? LucideIcons.video : LucideIcons.videoOff, label: cam ? 'Turn camera off' : 'Turn camera on', look: cam ? _Look.plain : _Look.off, onTap: () => s.setCamera(!cam)),
+          _RoundButton(icon: cam ? WIcons.video : WIcons.videoOff, label: cam ? 'Turn camera off' : 'Turn camera on', look: cam ? _Look.plain : _Look.off, onTap: () => s.setCamera(!cam)),
           const SizedBox(width: 10),
           _RoundButton(
-            icon: LucideIcons.screenShare,
+            icon: WIcons.screenShare,
             label: sharing ? 'Stop sharing your screen' : 'Share your screen',
             look: sharing ? _Look.active : _Look.plain,
             onTap: () => s.setScreenShare(!sharing),
           ),
           const SizedBox(width: 10),
           _RoundButton(
-            icon: LucideIcons.captions,
+            icon: WIcons.captions,
             label: captions ? 'Turn live captions off' : 'Turn live captions on',
             look: captions ? _Look.active : _Look.plain,
             onTap: () => ref.set(callCaptionsOnProvider, !captions),
           ),
           const SizedBox(width: 10),
-          _RoundButton(icon: LucideIcons.hand, label: hand ? 'Lower your hand' : 'Raise your hand', look: hand ? _Look.active : _Look.plain, onTap: () => s.setHandRaised(!hand)),
+          _RoundButton(icon: WIcons.hand, label: hand ? 'Lower your hand' : 'Raise your hand', look: hand ? _Look.active : _Look.plain, onTap: () => s.setHandRaised(!hand)),
           Container(width: 1, height: 24, margin: const EdgeInsets.symmetric(horizontal: 12), color: t.line2),
-          _RoundButton(icon: LucideIcons.phone, label: 'Leave the meeting', look: _Look.end, turn: .375, onTap: () => ref.read(activeCallProvider.notifier).leave()),
+          _RoundButton(icon: WIcons.phone, label: 'Leave the meeting', look: _Look.end, turn: .375, onTap: () => ref.read(activeCallProvider.notifier).leave()),
         ],
       ),
     );

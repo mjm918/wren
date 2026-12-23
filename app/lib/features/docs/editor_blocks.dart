@@ -3,10 +3,10 @@
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/tokens.dart';
 import '../../widgets/avatar.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/pressable.dart';
 import '../contacts/kit.dart';
 import '../contacts/people.dart';
@@ -222,7 +222,7 @@ class _DocTodoBlockState extends State<DocTodoBlock>
       width: 200,
       items: [
         for (final p in widget.people().values) WMenuItem(label: p.name, checked: p.id == current, onTap: () => _assign(p.id)),
-        if (current != null) ...[const WMenuItem.divider(), WMenuItem(label: 'No one', icon: LucideIcons.userMinus, onTap: () => _assign(null))],
+        if (current != null) ...[const WMenuItem.divider(), WMenuItem(label: 'No one', icon: WIcons.userMinus, onTap: () => _assign(null))],
       ],
     );
   }
@@ -289,7 +289,7 @@ class _DocTodoBlockState extends State<DocTodoBlock>
                             width: 22,
                             height: 22,
                             decoration: BoxDecoration(color: s.hovered ? t.f3 : t.f2, shape: BoxShape.circle),
-                            child: Icon(LucideIcons.userPlus, size: 12, color: t.t2),
+                            child: Icon(WIcons.userPlus, size: 12, color: t.t2),
                           ),
                         ),
                       ),
@@ -342,7 +342,7 @@ class _TodoBox extends StatelessWidget {
           scale: checked ? 1 : 0,
           duration: const Duration(milliseconds: 260),
           curve: WMotion.spring,
-          child: const Icon(LucideIcons.check, size: 11, color: Colors.white),
+          child: const Icon(WIcons.check, size: 11, color: Colors.white),
         ),
       ),
     );
@@ -421,8 +421,8 @@ class _DocTableBlockState extends State<DocTableBlock> with SelectableMixin {
       alignRight: true,
       width: 200,
       items: [
-        WMenuItem(label: 'Add a row', icon: LucideIcons.rows3, onTap: () => TableActions.add(node, row + 1, editorState, TableDirection.row)),
-        WMenuItem(label: 'Add a column', icon: LucideIcons.columns3, onTap: () => TableActions.add(node, col + 1, editorState, TableDirection.col)),
+        WMenuItem(label: 'Add a row', icon: WIcons.rows, onTap: () => TableActions.add(node, row + 1, editorState, TableDirection.row)),
+        WMenuItem(label: 'Add a column', icon: WIcons.columns, onTap: () => TableActions.add(node, col + 1, editorState, TableDirection.col)),
         const WMenuItem.divider(),
         WMenuItem(
           label: at == null ? 'Delete the last row' : 'Delete this row',
@@ -432,7 +432,7 @@ class _DocTableBlockState extends State<DocTableBlock> with SelectableMixin {
           label: at == null ? 'Delete the last column' : 'Delete this column',
           onTap: _cols > 1 ? () => TableActions.delete(node, col, editorState, TableDirection.col) : null,
         ),
-        WMenuItem(label: 'Delete the table', icon: LucideIcons.trash2, danger: true, onTap: () => editorState.apply(editorState.transaction..deleteNode(node))),
+        WMenuItem(label: 'Delete the table', icon: WIcons.trash, danger: true, onTap: () => editorState.apply(editorState.transaction..deleteNode(node))),
       ],
     );
   }
@@ -487,7 +487,7 @@ class _DocTableBlockState extends State<DocTableBlock> with SelectableMixin {
                       width: 24,
                       height: 20,
                       decoration: BoxDecoration(color: s.hovered ? t.f3 : t.f2, borderRadius: BorderRadius.circular(6)),
-                      child: Icon(LucideIcons.ellipsis, size: 14, color: t.t2),
+                      child: Icon(WIcons.ellipsis, size: 14, color: t.t2),
                     ),
                   ),
                 ),

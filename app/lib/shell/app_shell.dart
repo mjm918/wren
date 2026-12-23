@@ -8,6 +8,7 @@ import '../features/calendar/calendar_screen.dart';
 import '../features/contacts/contacts_screen.dart';
 import '../features/docs/docs_screen.dart';
 import '../features/email/email_screen.dart';
+import '../features/meetings/guests_ui.dart';
 import '../features/meetings/meetings_screen.dart';
 import '../features/messenger/messenger_screen.dart';
 import '../features/messenger/new_chat_sheet.dart';
@@ -77,6 +78,8 @@ class AppShell extends ConsumerWidget {
                     ),
                   ],
                 ),
+                // Under the title bar, so the window buttons stay free.
+                const Positioned(top: 60, right: 16, child: KnockCards()),
                 if (newChat) const NewChatSheet(),
                 if (settings) const SettingsSheet(),
                 if (palette) const CommandPalette(),

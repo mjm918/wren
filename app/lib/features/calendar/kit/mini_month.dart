@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../theme/tokens.dart';
 import '../../../widgets/controls.dart';
+import '../../../widgets/icons.dart';
 import '../../../widgets/pressable.dart';
 import 'day.dart';
 
@@ -56,8 +56,8 @@ class MiniMonth extends StatelessWidget {
               Expanded(
                 child: Text('${first.longMonth} ${first.year}', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyStrong),
               ),
-              WIconButton(icon: LucideIcons.chevronLeft, label: 'Last month', size: 24, iconSize: 14, onTap: () => onMonth(first.addMonths(-1))),
-              WIconButton(icon: LucideIcons.chevronRight, label: 'Next month', size: 24, iconSize: 14, onTap: () => onMonth(first.addMonths(1))),
+              WIconButton(icon: WIcons.chevronLeft, label: 'Last month', size: 24, iconSize: 14, onTap: () => onMonth(first.addMonths(-1))),
+              WIconButton(icon: WIcons.chevronRight, label: 'Next month', size: 24, iconSize: 14, onTap: () => onMonth(first.addMonths(1))),
             ],
           ),
         ),

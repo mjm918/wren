@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../state/app_state.dart';
@@ -13,6 +12,7 @@ import '../../state/clock.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
@@ -84,19 +84,19 @@ class _Toolbar extends ConsumerWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    WIconButton(icon: LucideIcons.archive, label: 'Archive', onTap: () => mailArchive(ref)),
+                    WIconButton(icon: WIcons.archive, label: 'Archive', onTap: () => mailArchive(ref)),
                     const SizedBox(width: 2),
-                    WIconButton(icon: LucideIcons.trash2, label: 'Delete', onTap: () => mailTrash(ref)),
+                    WIconButton(icon: WIcons.trash, label: 'Delete', onTap: () => mailTrash(ref)),
                     const SizedBox(width: 2),
                     WIconButton(
-                      icon: LucideIcons.flag,
+                      icon: WIcons.flag,
                       label: th?.flagged ?? false ? 'Remove flag' : 'Flag',
                       active: th?.flagged ?? false,
                       onTap: () => mailToggleFlag(ref),
                     ),
                     const SizedBox(width: 2),
                     WIconButton(
-                      icon: th?.unread ?? false ? LucideIcons.mailOpen : LucideIcons.mail,
+                      icon: th?.unread ?? false ? WIcons.mailOpen : WIcons.mail,
                       label: th?.unread ?? false ? 'Mark as read' : 'Mark as unread',
                       onTap: () => mailMarkUnread(ref),
                     ),
@@ -109,11 +109,11 @@ class _Toolbar extends ConsumerWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    WIconButton(icon: LucideIcons.reply, label: 'Reply', onTap: () => mailReply(ref, target!)),
+                    WIconButton(icon: WIcons.reply, label: 'Reply', onTap: () => mailReply(ref, target!)),
                     const SizedBox(width: 2),
-                    WIconButton(icon: LucideIcons.replyAll, label: 'Reply to all', onTap: () => mailReply(ref, target!, all: true)),
+                    WIconButton(icon: WIcons.replyAll, label: 'Reply to all', onTap: () => mailReply(ref, target!, all: true)),
                     const SizedBox(width: 2),
-                    WIconButton(icon: LucideIcons.forward, label: 'Forward', onTap: () => mailForward(ref, target!)),
+                    WIconButton(icon: WIcons.forward, label: 'Forward', onTap: () => mailForward(ref, target!)),
                   ],
                 ),
               ),
@@ -132,7 +132,7 @@ class _Toolbar extends ConsumerWidget {
               if (askAi != null)
                 Dimmed(
                   off: !has || messages.isEmpty,
-                  child: WButton(label: 'Ask AI', icon: LucideIcons.sparkle, onTap: () => askAi(th!, messages)),
+                  child: WButton(label: 'Ask AI', icon: WIcons.sparkle, onTap: () => askAi(th!, messages)),
                 ),
             ],
           ),
@@ -153,7 +153,7 @@ class _NothingOpen extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const GlyphTile(icon: LucideIcons.mail, size: 52, strong: true),
+          const GlyphTile(icon: WIcons.mail, size: 52, strong: true),
           const SizedBox(height: 14),
           Text(empty ? 'No mail here' : 'No mail open', style: t.title),
           const SizedBox(height: 4),
@@ -285,7 +285,7 @@ class _ThreadViewState extends ConsumerState<_ThreadView> {
                             padding: EdgeInsets.only(top: headFirst ? 12 : 0),
                             child: Row(
                               children: [
-                                Icon(th.encrypted ? LucideIcons.lock : LucideIcons.lockOpen, size: 14, color: th.encrypted ? t.ok : t.warn),
+                                Icon(th.encrypted ? WIcons.lock : WIcons.lockOpen, size: 14, color: th.encrypted ? t.ok : t.warn),
                                 const SizedBox(width: 7),
                                 Expanded(
                                   child: Text(
@@ -337,7 +337,7 @@ class _ThreadViewState extends ConsumerState<_ThreadView> {
                     off: last == null,
                     child: WButton(
                       label: 'Keep writing',
-                      icon: LucideIcons.squarePen,
+                      icon: WIcons.squarePen,
                       primary: true,
                       height: 30,
                       onTap: () => mailCompose(
@@ -537,7 +537,7 @@ class _FileCardState extends ConsumerState<_FileCard> {
         padding: const EdgeInsets.fromLTRB(9, 9, 10, 9),
         child: Row(
           children: [
-            const GlyphTile(icon: LucideIcons.fileText, size: 34, iconSize: 16),
+            const GlyphTile(icon: WIcons.fileText, size: 34, iconSize: 16),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -554,7 +554,7 @@ class _FileCardState extends ConsumerState<_FileCard> {
               ),
             ),
             const SizedBox(width: 4),
-            WIconButton(icon: LucideIcons.download, label: 'Save ${f.name}', iconSize: 15, onTap: () => _run(open: false)),
+            WIconButton(icon: WIcons.download, label: 'Save ${f.name}', iconSize: 15, onTap: () => _run(open: false)),
             const SizedBox(width: 4),
             WButton(label: 'Open', onTap: () => _run(open: true)),
           ],
@@ -590,7 +590,7 @@ class _SummaryCard extends ConsumerWidget {
         children: [
           Row(
             children: [
-              Icon(LucideIcons.sparkle, size: 16, color: hasAi ? t.accentText : t.t2),
+              Icon(WIcons.sparkle, size: 16, color: hasAi ? t.accentText : t.t2),
               const SizedBox(width: 8),
               Text('Summary', style: t.bodyStrong),
               const SizedBox(width: 8),
@@ -598,7 +598,7 @@ class _SummaryCard extends ConsumerWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    if (local) ...[Icon(LucideIcons.lock, size: 11, color: t.t2), const SizedBox(width: 5)],
+                    if (local) ...[Icon(WIcons.lock, size: 11, color: t.t2), const SizedBox(width: 5)],
                     Flexible(
                       child: Text(
                         hasAi ? (local ? 'Made on $thisComputer' : (onAsk != null ? 'Only when you ask' : 'Made by AI')) : 'Needs AI set up',
@@ -668,7 +668,7 @@ class _SummaryCard extends ConsumerWidget {
                   runSpacing: 6,
                   children: [
                     if (makeTask != null) WButton(label: 'Make a task', onTap: () => makeTask(subject, lines.join('\n'))),
-                    if (readAloud != null) WButton(label: 'Listen', icon: LucideIcons.volume2, onTap: () => readAloud(lines.join(' '))),
+                    if (readAloud != null) WButton(label: 'Listen', icon: WIcons.speaker, onTap: () => readAloud(lines.join(' '))),
                   ],
                 ).animate().fadeIn(duration: const Duration(milliseconds: 260)),
               ),
@@ -819,7 +819,7 @@ class _ReplyPanelState extends ConsumerState<_ReplyPanel> {
         children: [
           Row(
             children: [
-              Icon(LucideIcons.sparkle, size: 16, color: ai ? t.accentText : t.t2),
+              Icon(WIcons.sparkle, size: 16, color: ai ? t.accentText : t.t2),
               const SizedBox(width: 8),
               // One line of text, so the hint is cut first when room is short.
               Expanded(
@@ -912,7 +912,7 @@ class _ReplyPanelState extends ConsumerState<_ReplyPanel> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(LucideIcons.check, size: 14, color: t.ok),
+                      Icon(WIcons.check, size: 14, color: t.ok),
                       const SizedBox(width: 6),
                       Text('Sent to $_sentTo', style: t.small.copyWith(fontWeight: FontWeight.w600, color: t.ok)),
                     ],
@@ -924,7 +924,7 @@ class _ReplyPanelState extends ConsumerState<_ReplyPanel> {
                   ],
                   Dimmed(
                     off: !ready,
-                    child: WButton(label: _sending ? 'Sending…' : 'Send', icon: LucideIcons.arrowUp, primary: true, onTap: _send),
+                    child: WButton(label: _sending ? 'Sending…' : 'Send', icon: WIcons.arrowUp, primary: true, onTap: _send),
                   ),
                 ],
               ],

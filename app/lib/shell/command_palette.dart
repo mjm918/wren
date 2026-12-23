@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../data/models.dart';
 import '../state/app_state.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/controls.dart';
+import '../widgets/icons.dart';
 import '../widgets/pressable.dart';
 import '../widgets/surfaces.dart';
 
@@ -80,7 +80,7 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
                           hint: 'Search or ask AI',
                           leading: Padding(
                             padding: const EdgeInsets.only(right: 4),
-                            child: Icon(LucideIcons.search, size: 20, color: t.t2),
+                            child: Icon(WIcons.search, size: 20, color: t.t2),
                           ),
                           trailing: const [Kbd('esc')],
                           onChanged: (v) => setState(() => _q = v),
@@ -99,7 +99,7 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
                           if (q.isNotEmpty) ...[
                             _Head('Ask AI'),
                             _Row(
-                              icon: LucideIcons.sparkle,
+                              icon: WIcons.sparkle,
                               label: _q.trim(),
                               hint: 'Needs AI set up',
                               selected: hits.isEmpty && sections.isEmpty,
@@ -110,7 +110,7 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
                             _Head(q.isEmpty ? 'Recent chats' : 'Chats'),
                             for (final (i, c) in hits.indexed)
                               _Row(
-                                icon: c.kind == ChatKind.channel ? LucideIcons.hash : null,
+                                icon: c.kind == ChatKind.channel ? WIcons.hash : null,
                                 leading: c.kind == ChatKind.channel ? null : Avatar(name: c.name, size: 20, ai: c.kind == ChatKind.ai),
                                 label: c.name,
                                 hint: switch (c.kind) { ChatKind.channel => 'Channel', ChatKind.person => 'Person', ChatKind.ai => 'AI' },

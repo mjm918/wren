@@ -5,10 +5,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/tokens.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
 
@@ -168,7 +168,7 @@ class _MenuRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (item.checked) Icon(LucideIcons.check, size: 14, color: t.accentText),
+            if (item.checked) Icon(WIcons.check, size: 14, color: t.accentText),
           ],
         ),
       ),

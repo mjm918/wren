@@ -1,12 +1,13 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/tokens.dart';
 import '../../widgets/avatar.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import 'call_models.dart';
@@ -78,7 +79,7 @@ Map<String, Rect> layoutCallTiles(Size size, List<String> ids, {String? main}) {
 
 /// The tiles of everyone in the call, with my own small picture on top.
 class CallStage extends StatefulWidget {
-  const CallStage({super.key, required this.session, required this.snapshot, required this.speakerView, required this.aiTile, this.inviteCode, this.onCopyInvite});
+  const CallStage({super.key, required this.session, required this.snapshot, required this.speakerView, required this.aiTile, this.inviteCode, this.onCopyInvite, this.onCopyGuestLink});
 
   final CallSession session;
   final CallSnapshot snapshot;
@@ -89,7 +90,10 @@ class CallStage extends StatefulWidget {
 
   /// Shown with a copy button while I am alone in the call.
   final String? inviteCode;
-  final VoidCallback? onCopyInvite;
+  final Future<bool> Function()? onCopyInvite;
+
+  /// Null where there are no guest links.
+  final Future<bool> Function()? onCopyGuestLink;
 
   @override
   State<CallStage> createState() => _CallStageState();
@@ -249,7 +253,7 @@ class _CallStageState extends State<CallStage> {
       final mine = p!.isMe;
       return CallTile(
         name: p.name,
-        label: mine ? 'Your screen' : '${p.name.split(' ').first}\'s screen',
+        label: mine ? 'Your screen' : '${p.name.split(' ').first}\'s screen${p.guest ? ' (guest)' : ''}',
         variant: index,
         avatarSize: avatar,
         labelInset: labelInset,
@@ -261,7 +265,7 @@ class _CallStageState extends State<CallStage> {
     }
     return CallTile(
       name: p!.name,
-      label: p.isMe ? 'You' : p.name,
+      label: p.isMe ? 'You' : (p.guest ? '${p.name} (guest)' : p.name),
       color: callFaceColor(isMe: p.isMe),
       variant: index,
       avatarSize: avatar,
@@ -273,6 +277,7 @@ class _CallStageState extends State<CallStage> {
       note: alone ? 'No one else is here yet.' : null,
       action: alone && widget.inviteCode != null && widget.onCopyInvite != null ? 'Copy the code ${widget.inviteCode}' : null,
       onAction: widget.onCopyInvite,
+      guestAction: alone ? widget.onCopyGuestLink : null,
     );
   }
 }
@@ -321,6 +326,7 @@ class CallTile extends StatelessWidget {
     this.note,
     this.action,
     this.onAction,
+    this.guestAction,
   });
 
   final String name;
@@ -339,7 +345,10 @@ class CallTile extends StatelessWidget {
   /// A line under the avatar, like "No one else is here yet."
   final String? note;
   final String? action;
-  final VoidCallback? onAction;
+  final Future<bool> Function()? onAction;
+
+  /// Copies the link for people without Wren.
+  final Future<bool> Function()? guestAction;
 
   @override
   Widget build(BuildContext context) {
@@ -356,7 +365,9 @@ class CallTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         child: LayoutBuilder(
           builder: (context, box) {
-            final size = _faceSize(box.biggest, avatarSize, withNote: note != null);
+            // The second button needs room of its own.
+            final forFace = Size(box.maxWidth, box.maxHeight - (guestAction == null ? 0 : 36));
+            final size = _faceSize(forFace, avatarSize, withNote: note != null);
             return Stack(
               fit: StackFit.expand,
               children: [
@@ -388,13 +399,23 @@ class CallTile extends StatelessWidget {
                             child: _TileButton(label: action!, onTap: onAction),
                           ),
                         ],
+                        if (guestAction != null) ...[
+                          const SizedBox(height: 8),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: _TileButton(label: 'Copy guest link', icon: WIcons.link, onTap: guestAction),
+                          ),
+                        ],
                       ],
                     ),
                   ),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: _rim, width: .5),
+                // Drawn over the buttons, so clicks have to pass through it.
+                IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: _rim, width: .5),
+                    ),
                   ),
                 ),
                 Positioned(
@@ -408,10 +429,10 @@ class CallTile extends StatelessWidget {
                       lead: ai
                           ? const PulseDot()
                           : screenIcon
-                          ? const Icon(LucideIcons.screenShare, size: 13, color: Colors.white)
+                          ? const Icon(WIcons.screenShare, size: 13, color: Colors.white)
                           : speaking
                           ? const _SpeakingBars()
-                          : Icon(muted ? LucideIcons.micOff : LucideIcons.mic, size: 13, color: muted ? _mutedRed : Colors.white),
+                          : Icon(muted ? WIcons.micOff : WIcons.mic, size: 13, color: muted ? _mutedRed : Colors.white),
                     ),
                   ),
                 ),
@@ -473,7 +494,7 @@ class _Face extends StatelessWidget {
                       width: s,
                       height: s,
                       decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0x24FFFFFF)),
-                      child: Icon(LucideIcons.screenShare, size: s * .42, color: Colors.white),
+                      child: Icon(WIcons.screenShare, size: s * .42, color: Colors.white),
                     )
                   : Avatar(name: name, color: color, size: s, ai: ai),
             ),
@@ -583,41 +604,81 @@ class _HandBadge extends StatelessWidget {
         width: 24,
         height: 24,
         decoration: BoxDecoration(color: t.accent, borderRadius: BorderRadius.circular(8)),
-        child: const Icon(LucideIcons.hand, size: 14, color: Colors.white),
+        child: const Icon(WIcons.hand, size: 14, color: Colors.white),
       ),
     ).pop(origin: Alignment.center);
   }
 }
 
 /// A button that sits on a dark tile.
-class _TileButton extends StatelessWidget {
-  const _TileButton({required this.label, this.onTap});
+/// Copies something, and says "Copied" for a moment when it did. It keeps its
+/// size, so nothing jumps.
+class _TileButton extends StatefulWidget {
+  const _TileButton({required this.label, this.icon = WIcons.copy, this.onTap});
   final String label;
-  final VoidCallback? onTap;
+  final IconData icon;
+
+  /// True when it was copied.
+  final Future<bool> Function()? onTap;
+
+  @override
+  State<_TileButton> createState() => _TileButtonState();
+}
+
+class _TileButtonState extends State<_TileButton> {
+  bool _done = false;
+  Timer? _back;
+
+  @override
+  void dispose() {
+    _back?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _tap() async {
+    if (!await (widget.onTap?.call() ?? Future.value(false)) || !mounted) return;
+    setState(() => _done = true);
+    _back?.cancel();
+    _back = Timer(const Duration(seconds: 2), () => setState(() => _done = false));
+  }
+
+  static const _style = TextStyle(fontSize: 12, height: 1.2, fontWeight: FontWeight.w500, color: Colors.white);
 
   @override
   Widget build(BuildContext context) {
     return Pressable(
-      onTap: onTap,
+      onTap: _tap,
       pressScale: .97,
       builder: (context, s) => AnimatedContainer(
         duration: WMotion.fast,
         height: 28,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(color: s.pressed ? const Color(0x3DFFFFFF) : (s.hovered ? const Color(0x2EFFFFFF) : const Color(0x1FFFFFFF)), borderRadius: BorderRadius.circular(7)),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+        child: Stack(
+          alignment: Alignment.center,
           children: [
-            const Icon(LucideIcons.copy, size: 14, color: Colors.white),
-            const SizedBox(width: 7),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, height: 1.2, fontWeight: FontWeight.w500, color: Colors.white),
+            Opacity(
+              opacity: _done ? 0 : 1,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(widget.icon, size: 14, color: Colors.white),
+                  const SizedBox(width: 7),
+                  Flexible(
+                    child: Text(widget.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _style),
+                  ),
+                ],
               ),
             ),
+            if (_done)
+              const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(WIcons.check, size: 14, color: Colors.white),
+                  SizedBox(width: 7),
+                  Text('Copied', style: _style),
+                ],
+              ),
           ],
         ),
       ),

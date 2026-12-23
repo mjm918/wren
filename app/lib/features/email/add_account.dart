@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
@@ -135,7 +135,7 @@ class _AddAccountState extends ConsumerState<AddAccount> {
                 ? const SizedBox(width: double.infinity)
                 : const Padding(
                     padding: EdgeInsets.only(bottom: 14),
-                    child: Center(child: GlyphTile(icon: LucideIcons.mail, size: 52, strong: true)),
+                    child: Center(child: GlyphTile(icon: WIcons.mail, size: 52, strong: true)),
                   ),
           ),
         Text('Add your email', textAlign: TextAlign.center, style: t.title.copyWith(fontSize: 22, letterSpacing: -.3, height: 1.2)),
@@ -148,7 +148,7 @@ class _AddAccountState extends ConsumerState<AddAccount> {
           autofocus: true,
           radius: 10,
           hint: 'you@example.com',
-          leading: Icon(LucideIcons.mail, size: 15, color: t.t2),
+          leading: Icon(WIcons.mail, size: 15, color: t.t2),
           padding: const EdgeInsets.only(left: 11, right: 12),
           onChanged: _emailTyped,
           onSubmitted: (_) => _passFocus.requestFocus(),
@@ -160,7 +160,7 @@ class _AddAccountState extends ConsumerState<AddAccount> {
           focusNode: _passFocus,
           radius: 10,
           obscure: true,
-          leading: Icon(LucideIcons.keyRound, size: 15, color: t.t2),
+          leading: Icon(WIcons.key, size: 15, color: t.t2),
           padding: const EdgeInsets.only(left: 11, right: 12),
           onSubmitted: (_) => _add(),
         ),
@@ -184,7 +184,7 @@ class _AddAccountState extends ConsumerState<AddAccount> {
                     turns: _more ? .25 : 0,
                     duration: const Duration(milliseconds: 220),
                     curve: WMotion.easeOut,
-                    child: Icon(LucideIcons.chevronRight, size: 13, color: t.t2),
+                    child: Icon(WIcons.chevronRight, size: 13, color: t.t2),
                   ),
                   const SizedBox(width: 5),
                   Flexible(
@@ -192,7 +192,7 @@ class _AddAccountState extends ConsumerState<AddAccount> {
                   ),
                   if (_known == true && !_more) ...[
                     const SizedBox(width: 8),
-                    Icon(LucideIcons.check, size: 12, color: t.ok).pop(origin: Alignment.center),
+                    Icon(WIcons.check, size: 12, color: t.ok).pop(origin: Alignment.center),
                     const SizedBox(width: 4),
                     Flexible(child: Text('Filled in for you', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption.copyWith(color: t.ok))),
                   ],
@@ -233,7 +233,7 @@ class _AddAccountState extends ConsumerState<AddAccount> {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(padding: const EdgeInsets.only(top: 2, left: 2), child: Icon(LucideIcons.lockOpen, size: 12, color: t.t2)),
+            Padding(padding: const EdgeInsets.only(top: 2, left: 2), child: Icon(WIcons.lockOpen, size: 12, color: t.t2)),
             const SizedBox(width: 7),
             Expanded(
               child: Text(
@@ -249,7 +249,7 @@ class _AddAccountState extends ConsumerState<AddAccount> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Padding(padding: const EdgeInsets.only(top: 2), child: Icon(LucideIcons.circleAlert, size: 13, color: t.bad)),
+                Padding(padding: const EdgeInsets.only(top: 2), child: Icon(WIcons.circleAlert, size: 13, color: t.bad)),
                 const SizedBox(width: 7),
                 Expanded(child: Text(_problem!, style: t.small.copyWith(color: t.bad))),
               ],

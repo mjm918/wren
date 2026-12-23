@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import 'calendar_logic.dart';
 import 'calendar_state.dart';
@@ -133,12 +133,12 @@ class _QuickAddState extends ConsumerState<QuickAdd> {
                     children: [
                       KeyedSubtree(
                         key: ValueKey('d${q.day.iso}'),
-                        child: _Mark(icon: LucideIcons.calendar, label: q.day.weekdayDayMonth).pop(origin: Alignment.center),
+                        child: _Mark(icon: WIcons.calendar, label: q.day.weekdayDayMonth).pop(origin: Alignment.center),
                       ),
                       const SizedBox(width: 6),
                       KeyedSubtree(
                         key: ValueKey('t${q.startMin}'),
-                        child: _Mark(icon: LucideIcons.clock, label: q.allDay ? 'All day' : minutesText(q.startMin!)).pop(delayMs: 60, origin: Alignment.center),
+                        child: _Mark(icon: WIcons.clock, label: q.allDay ? 'All day' : minutesText(q.startMin!)).pop(delayMs: 60, origin: Alignment.center),
                       ),
                       for (final id in q.people.take(2)) ...[
                         const SizedBox(width: 6),
@@ -164,7 +164,7 @@ class _QuickAddState extends ConsumerState<QuickAdd> {
                       width: 18,
                       height: 18,
                       decoration: BoxDecoration(color: t.ok, shape: BoxShape.circle),
-                      child: const Icon(LucideIcons.check, size: 12, color: Colors.white),
+                      child: const Icon(WIcons.check, size: 12, color: Colors.white),
                     ),
                     const SizedBox(width: 7),
                     Flexible(

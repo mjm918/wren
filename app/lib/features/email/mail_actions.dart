@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../state/app_state.dart';
 import '../../state/clock.dart';
 import '../../theme/tokens.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/pressable.dart';
 import 'mail_models.dart';
 import 'mail_state.dart';
@@ -74,13 +74,13 @@ void mailReply(WidgetRef ref, MailMessage m, {bool all = false, String text = ''
 void mailForward(WidgetRef ref, MailMessage m) => mailCompose(ref, forwardOf(m, ref.read(clockProvider)()));
 
 IconData mailFolderIcon(MailFolderRole role) => switch (role) {
-      MailFolderRole.inbox => LucideIcons.inbox,
-      MailFolderRole.sent => LucideIcons.send,
-      MailFolderRole.drafts => LucideIcons.file,
-      MailFolderRole.archive => LucideIcons.archive,
-      MailFolderRole.junk => LucideIcons.shieldAlert,
-      MailFolderRole.trash => LucideIcons.trash2,
-      MailFolderRole.other => LucideIcons.folder,
+      MailFolderRole.inbox => WIcons.inbox,
+      MailFolderRole.sent => WIcons.send,
+      MailFolderRole.drafts => WIcons.file,
+      MailFolderRole.archive => WIcons.archive,
+      MailFolderRole.junk => WIcons.shieldAlert,
+      MailFolderRole.trash => WIcons.trash,
+      MailFolderRole.other => WIcons.folder,
     };
 
 /// A small button that stays tinted while it is picked: a tone, a filter.

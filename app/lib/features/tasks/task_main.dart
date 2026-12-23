@@ -1,8 +1,8 @@
+import '../../widgets/icons.dart';
 import '../sharing/share_sheet.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../state/app_state.dart';
@@ -263,7 +263,7 @@ class _TaskMainState extends ConsumerState<TaskMain> {
               focusNode: _focus,
               hint: list != null || addName == null ? 'New task' : 'New task in $addName',
               padding: const EdgeInsets.only(left: 12, right: 8),
-              leading: Icon(LucideIcons.plus, size: 16, color: t.t2),
+              leading: Icon(WIcons.plus, size: 16, color: t.t2),
               onSubmitted: (_) => _add(addTo),
               trailing: const [Kbd('Return')],
             ),
@@ -297,7 +297,7 @@ class _TopBar extends ConsumerWidget {
           FaceStack(people: [for (final id in l.members) people.person(id)]),
           const SizedBox(width: 5),
         ],
-        if (l == null) ...[Icon(LucideIcons.layers, size: 16, color: t.t2), const SizedBox(width: 8)],
+        if (l == null) ...[Icon(WIcons.layers, size: 16, color: t.t2), const SizedBox(width: 8)],
         if (l != null && inSync == true) ...[const PulseDot(), const SizedBox(width: 6)],
         Expanded(
           child: Text(l == null ? 'From all lists' : (inSync == null ? who : (inSync ? '$who, in sync' : '$who, sending changes…')), maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption),
@@ -306,7 +306,7 @@ class _TopBar extends ConsumerWidget {
           Hinted(
             hint: canShare ? null : 'Sharing needs your team\'s server',
             child: WIconButton(
-              icon: LucideIcons.share,
+              icon: WIcons.share,
               label: 'Share this list',
               onTap: canShare ? () => showShareSheet(context, kind: TaskKinds.list, id: l.id, title: l.name) : null,
             ),
@@ -320,7 +320,7 @@ class _TopBar extends ConsumerWidget {
         const SizedBox(width: 14),
         Hinted(
           hint: askAi == null ? 'AI is not set up yet' : null,
-          child: WButton(label: 'Ask AI', icon: LucideIcons.sparkle, onTap: askAi == null ? null : () => askAi(l)),
+          child: WButton(label: 'Ask AI', icon: WIcons.sparkle, onTap: askAi == null ? null : () => askAi(l)),
         ),
       ],
     );
@@ -399,7 +399,7 @@ class _MoreDone extends StatelessWidget {
                 turns: open ? .25 : 0,
                 duration: const Duration(milliseconds: 220),
                 curve: WMotion.easeOut,
-                child: Icon(LucideIcons.chevronRight, size: 12, color: s.hovered ? t.tx : t.t2),
+                child: Icon(WIcons.chevronRight, size: 12, color: s.hovered ? t.tx : t.t2),
               ),
               const SizedBox(width: 8),
               Flexible(
@@ -443,7 +443,7 @@ class _IdeasCard extends ConsumerWidget {
                 Expanded(
                   child: Text('Found in your chats and meetings', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyStrong),
                 ),
-                if (onDevice) ...[const SizedBox(width: 8), Icon(LucideIcons.lock, size: 11, color: t.t2), const SizedBox(width: 5), Text('Made on ${os.thisDevice}', style: t.caption)],
+                if (onDevice) ...[const SizedBox(width: 8), Icon(WIcons.lock, size: 11, color: t.t2), const SizedBox(width: 5), Text('Made on ${os.thisDevice}', style: t.caption)],
               ],
             ),
           ),

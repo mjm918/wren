@@ -28,9 +28,9 @@ Future<void> loadShotFonts() async {
     final bytes = sf.readAsBytesSync();
     await (FontLoader('.AppleSystemUIFont')..addFont(Future.value(ByteData.view(bytes.buffer)))).load();
   }
-  await (FontLoader('packages/lucide_icons_flutter/Lucide')
-        ..addFont(rootBundle.load('packages/lucide_icons_flutter/assets/lucide.ttf')))
-      .load();
+  for (final style in ['Fill', 'Bold']) {
+    await (FontLoader('Phosphor$style')..addFont(rootBundle.load('assets/fonts/Phosphor/Phosphor-$style.ttf'))).load();
+  }
 }
 
 /// Wraps tests so they only run when WREN_SHOTS is set, with fonts loaded.

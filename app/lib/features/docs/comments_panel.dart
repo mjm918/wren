@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../state/app_state.dart';
 import '../../state/clock.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
@@ -158,14 +158,14 @@ class _DocCommentsPanelState extends ConsumerState<DocCommentsPanel> {
               padding: const EdgeInsets.only(left: 14, right: 8),
               child: Row(
                 children: [
-                  Icon(LucideIcons.messageSquare, size: 15, color: t.accentText),
+                  Icon(WIcons.messageSquare, size: 15, color: t.accentText),
                   const SizedBox(width: 8),
                   Flexible(child: Text('Comments', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyStrong)),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(open.isEmpty ? 'None open' : '${open.length} open', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption),
                   ),
-                  WIconButton(icon: LucideIcons.x, label: 'Close comments', onTap: widget.onClose),
+                  WIconButton(icon: WIcons.x, label: 'Close comments', onTap: widget.onClose),
                 ],
               ),
             ),
@@ -207,7 +207,7 @@ class _DocCommentsPanelState extends ConsumerState<DocCommentsPanel> {
                             padding: const EdgeInsets.fromLTRB(12, 9, 9, 9),
                             child: Row(
                               children: [
-                                Icon(LucideIcons.circleCheck, size: 16, color: t.ok).pop(origin: Alignment.center),
+                                Icon(WIcons.circleCheck, size: 16, color: t.ok).pop(origin: Alignment.center),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Column(
@@ -265,7 +265,7 @@ class _DocCommentsPanelState extends ConsumerState<DocCommentsPanel> {
                                 decoration: BoxDecoration(color: s.hovered ? t.f2 : Colors.transparent, borderRadius: BorderRadius.circular(8)),
                                 child: Row(
                                   children: [
-                                    Icon(LucideIcons.sparkle, size: 15, color: t.accentText),
+                                    Icon(WIcons.sparkle, size: 15, color: t.accentText),
                                     const SizedBox(width: 9),
                                     Expanded(
                                       child: _summing
@@ -277,7 +277,7 @@ class _DocCommentsPanelState extends ConsumerState<DocCommentsPanel> {
                                               style: t.body.copyWith(fontWeight: FontWeight.w500),
                                             ),
                                     ),
-                                    Icon(LucideIcons.chevronRight, size: 14, color: t.t2),
+                                    Icon(WIcons.chevronRight, size: 14, color: t.t2),
                                   ],
                                 ),
                               ),
@@ -320,7 +320,7 @@ class _DocCommentsPanelState extends ConsumerState<DocCommentsPanel> {
                           ),
                         ),
                         WIconButton(
-                          icon: LucideIcons.x,
+                          icon: WIcons.x,
                           label: 'Clear',
                           size: 22,
                           iconSize: 12,
@@ -347,7 +347,7 @@ class _DocCommentsPanelState extends ConsumerState<DocCommentsPanel> {
                         width: 28,
                         height: 28,
                         decoration: BoxDecoration(color: t.accent, borderRadius: BorderRadius.circular(8)),
-                        child: const Icon(LucideIcons.arrowUp, size: 15, color: Colors.white),
+                        child: const Icon(WIcons.arrowUp, size: 15, color: Colors.white),
                       ),
                     ),
                   ],
@@ -393,7 +393,7 @@ class _ThreadCard extends StatelessWidget {
     final fix = Gate(
       on: canFix,
       hint: 'AI is not set up yet',
-      child: WButton(label: 'Fix with AI', icon: LucideIcons.sparkle, onTap: fixing ? null : onFix),
+      child: WButton(label: 'Fix with AI', icon: WIcons.sparkle, onTap: fixing ? null : onFix),
     );
 
     return WCard(
@@ -470,13 +470,13 @@ class _ThreadCard extends StatelessWidget {
                     runSpacing: 6,
                     children: answered
                         ? [
-                            WButton(label: 'Resolve', icon: LucideIcons.check, primary: true, onTap: onResolve),
+                            WButton(label: 'Resolve', icon: WIcons.check, primary: true, onTap: onResolve),
                             WButton(label: 'Reply', onTap: onReply),
                           ]
                         : [
                             WButton(label: 'Reply', onTap: onReply),
                             if (root.quote.isNotEmpty) fix,
-                            WIconButton(icon: LucideIcons.check, label: 'Resolve', size: 26, iconSize: 14, onTap: onResolve),
+                            WIconButton(icon: WIcons.check, label: 'Resolve', size: 26, iconSize: 14, onTap: onResolve),
                           ],
                   ),
           ),

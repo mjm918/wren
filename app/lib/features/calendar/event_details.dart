@@ -1,11 +1,11 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
@@ -71,14 +71,14 @@ class _EventDetailsState extends ConsumerState<EventDetails> {
       anchor,
       alignRight: true,
       items: [
-        const PopItem(label: 'Edit event', value: 'edit', icon: LucideIcons.pencil),
-        const PopItem(label: 'Hide details', value: 'hide', icon: LucideIcons.panelRight),
+        const PopItem(label: 'Edit event', value: 'edit', icon: WIcons.pencil),
+        const PopItem(label: 'Hide details', value: 'hide', icon: WIcons.panelRight),
         const PopDivider(),
         if (repeats) ...[
-          const PopItem(label: 'Delete this event', value: 'one', icon: LucideIcons.trash2, danger: true),
-          const PopItem(label: 'Delete all events', value: 'all', icon: LucideIcons.trash2, danger: true),
+          const PopItem(label: 'Delete this event', value: 'one', icon: WIcons.trash, danger: true),
+          const PopItem(label: 'Delete all events', value: 'all', icon: WIcons.trash, danger: true),
         ] else
-          const PopItem(label: 'Delete event', value: 'all', icon: LucideIcons.trash2, danger: true),
+          const PopItem(label: 'Delete event', value: 'all', icon: WIcons.trash, danger: true),
       ],
     );
     if (pick == null || !mounted) return;
@@ -172,11 +172,11 @@ class _EventDetailsState extends ConsumerState<EventDetails> {
                   Expanded(
                     child: Text(widget.calendar?.name ?? 'Calendar', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption),
                   ),
-                  WIconButton(icon: LucideIcons.pencil, label: 'Edit event', onTap: widget.onEdit),
+                  WIconButton(icon: WIcons.pencil, label: 'Edit event', onTap: widget.onEdit),
                   Builder(
-                    builder: (anchor) => WIconButton(icon: LucideIcons.ellipsis, label: 'More', onTap: () => _more(anchor)),
+                    builder: (anchor) => WIconButton(icon: WIcons.ellipsis, label: 'More', onTap: () => _more(anchor)),
                   ),
-                  if (widget.floating) WIconButton(icon: LucideIcons.x, label: 'Close details', onTap: widget.onClose),
+                  if (widget.floating) WIconButton(icon: WIcons.x, label: 'Close details', onTap: widget.onClose),
                 ],
               ),
             ),
@@ -205,7 +205,7 @@ class _EventDetailsState extends ConsumerState<EventDetails> {
                       padding: const EdgeInsets.only(top: 2),
                       child: Row(
                         children: [
-                          Icon(LucideIcons.repeat, size: 12, color: t.t2),
+                          Icon(WIcons.repeat, size: 12, color: t.t2),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(repeatWords(e.repeat, e.firstDay), maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption),
@@ -248,7 +248,7 @@ class _EventDetailsState extends ConsumerState<EventDetails> {
                         Expanded(
                           child: Hinted(
                             hint: join == null ? 'Calls are not set up yet' : null,
-                            child: WButton(label: 'Join', icon: LucideIcons.video, primary: true, height: 30, expand: true, onTap: join == null ? null : () => join(e)),
+                            child: WButton(label: 'Join', icon: WIcons.video, primary: true, height: 30, expand: true, onTap: join == null ? null : () => join(e)),
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -256,7 +256,7 @@ class _EventDetailsState extends ConsumerState<EventDetails> {
                       Expanded(
                         child: Hinted(
                           hint: message == null ? 'Chat is not set up yet' : null,
-                          child: WButton(label: 'Message', icon: LucideIcons.messageCircle, height: 30, expand: true, onTap: message == null ? null : () => message(e)),
+                          child: WButton(label: 'Message', icon: WIcons.messageCircle, height: 30, expand: true, onTap: message == null ? null : () => message(e)),
                         ),
                       ),
                     ],
@@ -268,9 +268,9 @@ class _EventDetailsState extends ConsumerState<EventDetails> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (e.call) ...[const InfoRow(icon: LucideIcons.lock, label: 'Wren Meetings', value: 'Encrypted'), const Hairline(indent: 38)],
-                          if (e.place.isNotEmpty) ...[InfoRow(icon: LucideIcons.mapPin, label: e.place), const Hairline(indent: 38)],
-                          InfoRow(icon: LucideIcons.bell, label: 'Alert', value: alertWords(e.alertMinutes), onTap: _alert),
+                          if (e.call) ...[const InfoRow(icon: WIcons.lock, label: 'Wren Meetings', value: 'Encrypted'), const Hairline(indent: 38)],
+                          if (e.place.isNotEmpty) ...[InfoRow(icon: WIcons.mapPin, label: e.place), const Hairline(indent: 38)],
+                          InfoRow(icon: WIcons.bell, label: 'Alert', value: alertWords(e.alertMinutes), onTap: _alert),
                         ],
                       ),
                     ),
@@ -355,7 +355,7 @@ class _EventDetailsState extends ConsumerState<EventDetails> {
                         ? const SizedBox(width: double.infinity)
                         : Padding(
                             padding: const EdgeInsets.only(top: 8),
-                            child: WButton(label: 'Add follow-up', icon: LucideIcons.plus, primary: true, height: 30, expand: true, onTap: () => _addFollowUp(widget.slots[slot])),
+                            child: WButton(label: 'Add follow-up', icon: WIcons.plus, primary: true, height: 30, expand: true, onTap: () => _addFollowUp(widget.slots[slot])),
                           ),
                   ),
                 ],
@@ -418,7 +418,7 @@ class _SlotRow extends StatelessWidget {
                 width: 18,
                 height: 18,
                 decoration: BoxDecoration(color: t.accent, shape: BoxShape.circle),
-                child: const Icon(LucideIcons.check, size: 12, color: Colors.white),
+                child: const Icon(WIcons.check, size: 12, color: Colors.white),
               ).pop(origin: Alignment.center)
             else
               Text('All free', maxLines: 1, style: t.caption.copyWith(height: 1.2)),
@@ -526,7 +526,7 @@ class _BriefCardState extends State<_BriefCard> {
             children: [
               Hinted(
                 hint: widget.onListen == null ? 'Reading aloud is not set up yet' : null,
-                child: WButton(label: 'Listen', icon: LucideIcons.volume2, onTap: widget.onListen),
+                child: WButton(label: 'Listen', icon: WIcons.speaker, onTap: widget.onListen),
               ),
               if (brief.doc != null) ...[
                 const SizedBox(width: 6),

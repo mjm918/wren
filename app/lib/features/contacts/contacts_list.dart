@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../state/app_state.dart';
 import '../../state/clock.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
@@ -40,12 +40,12 @@ class _ContactsListState extends ConsumerState<ContactsList> {
       anchor: globalRectOf(anchor),
       width: 250,
       items: [
-        WMenuItem(label: 'Add a guest', icon: LucideIcons.userRoundPlus, onTap: () => showContactSheet(context)),
-        WMenuItem(label: 'New group', icon: LucideIcons.users, onTap: () => showGroupSheet(context)),
+        WMenuItem(label: 'Add a guest', icon: WIcons.userPlus, onTap: () => showContactSheet(context)),
+        WMenuItem(label: 'New group', icon: WIcons.users, onTap: () => showGroupSheet(context)),
         const WMenuItem.divider(),
         WMenuItem(
           label: 'Invite a teammate',
-          icon: LucideIcons.send,
+          icon: WIcons.send,
           onTap: invite,
           hint: 'Invites are not connected here yet',
         ),
@@ -81,7 +81,7 @@ class _ContactsListState extends ConsumerState<ContactsList> {
               child: IgnorePointer(child: Text('Contacts', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.title)),
             ),
             Builder(
-              builder: (anchor) => WIconButton(icon: LucideIcons.plus, label: 'Add', onTap: () => _openAdd(anchor)),
+              builder: (anchor) => WIconButton(icon: WIcons.plus, label: 'Add', onTap: () => _openAdd(anchor)),
             ),
           ],
         ),
@@ -93,10 +93,10 @@ class _ContactsListState extends ConsumerState<ContactsList> {
             height: 28,
             radius: 9,
             padding: const EdgeInsets.only(left: 8, right: 4),
-            leading: Icon(LucideIcons.search, size: 14, color: t.t2),
+            leading: Icon(WIcons.search, size: 14, color: t.t2),
             onChanged: (v) => ref.set(contactsSearchProvider, v),
             trailing: [
-              if (query.isNotEmpty) WIconButton(icon: LucideIcons.x, label: 'Clear search', size: 20, iconSize: 12, onTap: _clear),
+              if (query.isNotEmpty) WIconButton(icon: WIcons.x, label: 'Clear search', size: 20, iconSize: 12, onTap: _clear),
             ],
           ),
         ),
@@ -135,7 +135,7 @@ class _ContactsListState extends ConsumerState<ContactsList> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(padding: const EdgeInsets.only(top: 2), child: Icon(LucideIcons.shield, size: 12, color: t.t2)),
+              Padding(padding: const EdgeInsets.only(top: 2), child: Icon(WIcons.shield, size: 12, color: t.t2)),
               const SizedBox(width: 7),
               Expanded(child: Text('Guests only see chats they are in.', style: t.caption.copyWith(height: 1.4))),
             ],
@@ -354,7 +354,7 @@ class _GroupRow extends StatelessWidget {
       onTap: onTap,
       label: group.name,
       builder: (main, sub) => [
-        GlyphTile(icon: LucideIcons.users, size: 32, iconSize: 16, onAccent: selected),
+        GlyphTile(icon: WIcons.users, size: 32, iconSize: 16, onAccent: selected),
         const SizedBox(width: 10),
         Expanded(child: _TwoLines(title: group.name, sub: line, main: main, subColor: sub)),
         const SizedBox(width: 8),

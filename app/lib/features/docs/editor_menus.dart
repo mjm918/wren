@@ -6,10 +6,10 @@ import 'dart:math' as math;
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/tokens.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
@@ -152,24 +152,24 @@ Future<void> _turn(EditorState es, Node node, String type, {int? level, bool not
 }
 
 final slashItems = <SlashItem>[
-  SlashItem('Text', LucideIcons.type, 'text body paragraph plain', (es, n) => _turn(es, n, ParagraphBlockKeys.type)),
-  SlashItem('Heading 1', LucideIcons.heading1, 'heading 1 h1 title big', (es, n) => _turn(es, n, HeadingBlockKeys.type, level: 1)),
-  SlashItem('Heading 2', LucideIcons.heading2, 'heading 2 h2', (es, n) => _turn(es, n, HeadingBlockKeys.type, level: 2)),
-  SlashItem('Heading 3', LucideIcons.heading3, 'heading 3 h3 small', (es, n) => _turn(es, n, HeadingBlockKeys.type, level: 3)),
-  SlashItem('Bulleted list', LucideIcons.list, 'bulleted list bullets dots', (es, n) => _turn(es, n, BulletedListBlockKeys.type)),
-  SlashItem('Numbered list', LucideIcons.listOrdered, 'numbered list numbers steps', (es, n) => _turn(es, n, NumberedListBlockKeys.type)),
-  SlashItem('To-do list', LucideIcons.listTodo, 'to-do todo list task check box', (es, n) => _turn(es, n, TodoListBlockKeys.type)),
-  SlashItem('Quote', LucideIcons.textQuote, 'quote', (es, n) => _turn(es, n, QuoteBlockKeys.type)),
-  SlashItem('Small note', LucideIcons.textInitial, 'small note caption quiet', (es, n) => _turn(es, n, ParagraphBlockKeys.type, note: true)),
+  SlashItem('Text', WIcons.type, 'text body paragraph plain', (es, n) => _turn(es, n, ParagraphBlockKeys.type)),
+  SlashItem('Heading 1', WIcons.heading1, 'heading 1 h1 title big', (es, n) => _turn(es, n, HeadingBlockKeys.type, level: 1)),
+  SlashItem('Heading 2', WIcons.heading2, 'heading 2 h2', (es, n) => _turn(es, n, HeadingBlockKeys.type, level: 2)),
+  SlashItem('Heading 3', WIcons.heading3, 'heading 3 h3 small', (es, n) => _turn(es, n, HeadingBlockKeys.type, level: 3)),
+  SlashItem('Bulleted list', WIcons.list, 'bulleted list bullets dots', (es, n) => _turn(es, n, BulletedListBlockKeys.type)),
+  SlashItem('Numbered list', WIcons.listOrdered, 'numbered list numbers steps', (es, n) => _turn(es, n, NumberedListBlockKeys.type)),
+  SlashItem('To-do list', WIcons.listTodo, 'to-do todo list task check box', (es, n) => _turn(es, n, TodoListBlockKeys.type)),
+  SlashItem('Quote', WIcons.textQuote, 'quote', (es, n) => _turn(es, n, QuoteBlockKeys.type)),
+  SlashItem('Small note', WIcons.textInitial, 'small note caption quiet', (es, n) => _turn(es, n, ParagraphBlockKeys.type, note: true)),
   SlashItem(
     'Divider',
-    LucideIcons.minus,
+    WIcons.minus,
     'divider line rule',
     (es, n) => _putBlocks(es, n, [dividerNode(), paragraphNode()], caret: (first) => first.next),
   ),
   SlashItem(
     'Table',
-    LucideIcons.table,
+    WIcons.table,
     'table grid rows columns',
     (es, n) => _putBlocks(
       es,
@@ -482,7 +482,7 @@ class InlineFormatButtons extends StatelessWidget {
                 label: 'Code',
                 active: inlineOn(es, AppFlowyRichTextKeys.code),
                 onTap: () => es.toggleAttribute(AppFlowyRichTextKeys.code),
-                child: const Icon(LucideIcons.code),
+                child: const Icon(WIcons.code),
               ),
             ],
           ],
@@ -590,11 +590,11 @@ class _SelectionBarState extends State<SelectionBar> {
                       label: 'Link',
                       active: es.selection != null && linkIn(es, es.selection!) != null,
                       onTap: widget.onLink,
-                      child: const Icon(LucideIcons.link),
+                      child: const Icon(WIcons.link),
                     ),
                   ),
                   const Spacer(),
-                  Flexible(flex: 0, child: WButton(label: 'Comment', icon: LucideIcons.messageSquare, onTap: widget.onComment)),
+                  Flexible(flex: 0, child: WButton(label: 'Comment', icon: WIcons.messageSquare, onTap: widget.onComment)),
                 ],
               ),
               const SizedBox(height: 8),
@@ -604,7 +604,7 @@ class _SelectionBarState extends State<SelectionBar> {
                   child: Row(
                     children: [
                       const SizedBox(width: 6),
-                      Icon(LucideIcons.sparkle, size: 14, color: t.accentText),
+                      Icon(WIcons.sparkle, size: 14, color: t.accentText),
                       const SizedBox(width: 8),
                       const Flexible(child: ShimmerText('Rewriting…')),
                       const Spacer(),
@@ -617,9 +617,9 @@ class _SelectionBarState extends State<SelectionBar> {
                 Row(
                   children: [
                     for (final (label, icon, ask) in const [
-                      ('Shorter', LucideIcons.textAlignStart, DocAi.shorter),
-                      ('Fix writing', LucideIcons.check, DocAi.fix),
-                      ('Translate', LucideIcons.languages, DocAi.translate),
+                      ('Shorter', WIcons.textAlignStart, DocAi.shorter),
+                      ('Fix writing', WIcons.check, DocAi.fix),
+                      ('Translate', WIcons.languages, DocAi.translate),
                     ]) ...[
                       Expanded(
                         child: Gate(
@@ -634,7 +634,7 @@ class _SelectionBarState extends State<SelectionBar> {
                       child: Gate(
                         on: voice != null,
                         hint: 'No voice is set up yet',
-                        child: WButton(label: 'Read aloud', icon: LucideIcons.volume2, expand: true, onTap: () => voice?.speak(_picked)),
+                        child: WButton(label: 'Read aloud', icon: WIcons.speaker, expand: true, onTap: () => voice?.speak(_picked)),
                       ),
                     ),
                   ],
@@ -650,7 +650,7 @@ class _SelectionBarState extends State<SelectionBar> {
                     radius: 8,
                     padding: const EdgeInsets.only(left: 9, right: 6),
                     hint: 'Ask AI to change this',
-                    leading: Icon(LucideIcons.sparkle, size: 14, color: t.accentText),
+                    leading: Icon(WIcons.sparkle, size: 14, color: t.accentText),
                     trailing: const [Kbd('Return')],
                     onSubmitted: _rewrite,
                   ),
@@ -733,7 +733,7 @@ class _LinkBoxState extends State<LinkBox> {
                         radius: 8,
                         padding: const EdgeInsets.only(left: 9, right: 6),
                         hint: 'Paste or type a link',
-                        leading: Icon(LucideIcons.link, size: 14, color: context.wt.t2),
+                        leading: Icon(WIcons.link, size: 14, color: context.wt.t2),
                         onSubmitted: (_) => _apply(),
                       ),
                     ),
@@ -745,9 +745,9 @@ class _LinkBoxState extends State<LinkBox> {
                   const SizedBox(height: 6),
                   Row(
                     children: [
-                      Expanded(child: WButton(label: 'Open link', icon: LucideIcons.externalLink, expand: true, onTap: widget.onOpen)),
+                      Expanded(child: WButton(label: 'Open link', icon: WIcons.externalLink, expand: true, onTap: widget.onOpen)),
                       const SizedBox(width: 6),
-                      Expanded(child: WButton(label: 'Remove link', icon: LucideIcons.unlink, expand: true, onTap: widget.onRemove)),
+                      Expanded(child: WButton(label: 'Remove link', icon: WIcons.unlink, expand: true, onTap: widget.onRemove)),
                     ],
                   ),
                 ],

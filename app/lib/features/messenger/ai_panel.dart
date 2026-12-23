@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../data/models.dart';
 import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
@@ -107,19 +107,19 @@ class _AiPanelState extends ConsumerState<AiPanel> {
               padding: const EdgeInsets.only(left: 14, right: 8),
               child: Row(
                 children: [
-                  Icon(LucideIcons.sparkle, size: 16, color: t.accentText),
+                  Icon(WIcons.sparkle, size: 16, color: t.accentText),
                   const SizedBox(width: 8),
                   Expanded(child: Text('Ask AI', style: t.bodyStrong)),
                   Flexible(
                     child: WButton(
                       label: ai?.modelName ?? 'Not set up',
                       height: 24,
-                      trailing: Icon(LucideIcons.chevronsUpDown, size: 11, color: t.t2),
+                      trailing: Icon(WIcons.chevronsUpDown, size: 11, color: t.t2),
                       onTap: () => ref.set(settingsOpenProvider, true),
                     ),
                   ),
                   const SizedBox(width: 4),
-                  WIconButton(icon: LucideIcons.x, label: 'Close Ask AI', onTap: widget.onClose),
+                  WIconButton(icon: WIcons.x, label: 'Close Ask AI', onTap: widget.onClose),
                 ],
               ),
             ),
@@ -137,7 +137,7 @@ class _AiPanelState extends ConsumerState<AiPanel> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text('Looking at', style: t.caption),
-                        TokenChip(label: chat.name, icon: chat.kind == ChatKind.channel ? LucideIcons.hash : LucideIcons.user),
+                        TokenChip(label: chat.name, icon: chat.kind == ChatKind.channel ? WIcons.hash : WIcons.user),
                         if (talk.turns.isNotEmpty)
                           Pressable(
                             onTap: ref.read(aiChatProvider(_chatId).notifier).clear,
@@ -179,7 +179,7 @@ class _AiPanelState extends ConsumerState<AiPanel> {
                     padding: const EdgeInsets.fromLTRB(9, 9, 12, 9),
                     child: Row(
                       children: [
-                        const GlyphTile(icon: LucideIcons.mic, size: 34, strong: true),
+                        const GlyphTile(icon: WIcons.mic, size: 34, strong: true),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(
@@ -212,7 +212,7 @@ class _AiPanelState extends ConsumerState<AiPanel> {
                       if (voice && mic != null) ...[
                         if (_listening) ...[Waveform(bars: 5, playing: true, height: 16, color: t.accentText), const SizedBox(width: 6)],
                         WIconButton(
-                          icon: _listening ? LucideIcons.square : LucideIcons.mic,
+                          icon: _listening ? WIcons.stop : WIcons.mic,
                           label: _listening ? 'Stop and ask' : 'Ask by voice',
                           active: _listening,
                           onTap: _talk,
@@ -237,7 +237,7 @@ class _AiPanelState extends ConsumerState<AiPanel> {
                               color: s.hovered ? Color.lerp(t.accent, Colors.white, .1) : t.accent,
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: Icon(talk.busy ? LucideIcons.square : LucideIcons.arrowUp, size: talk.busy ? 12 : 16, color: Colors.white),
+                            child: Icon(talk.busy ? WIcons.stop : WIcons.arrowUp, size: talk.busy ? 12 : 16, color: Colors.white),
                           ),
                         ),
                       ),
@@ -395,9 +395,9 @@ class _AnswerState extends ConsumerState<_Answer> {
             children: [
               if (canTask)
                 _added != null
-                    ? WButton(label: _added == 1 ? 'Added 1 task' : 'Added $_added tasks', icon: LucideIcons.check)
+                    ? WButton(label: _added == 1 ? 'Added 1 task' : 'Added $_added tasks', icon: WIcons.check)
                     : WButton(label: points.length == 1 ? 'Make 1 task' : 'Make ${points.length} tasks', onTap: () => _makeTasks(points)),
-              if (speaker != null) WButton(label: 'Read aloud', icon: LucideIcons.volume2, onTap: () => speaker.say(spokenText(turn.text))),
+              if (speaker != null) WButton(label: 'Read aloud', icon: WIcons.speaker, onTap: () => speaker.say(spokenText(turn.text))),
             ],
           ).rise(3),
         ],

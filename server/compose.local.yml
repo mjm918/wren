@@ -1,5 +1,6 @@
 # The whole team server on your own computer, to test everything end to end:
-# chat server, sign-in server (passkeys), call server, and a fake mailbox.
+# chat server, sign-in server (passkeys), call server, guest links, and a
+# fake mailbox.
 # No TLS and test secrets only. Never use this on the internet.
 #
 #   ./local-up.sh            start (makes test secrets the first time)
@@ -9,6 +10,7 @@
 # Chat server   http://localhost:8009
 # Sign-in       http://localhost:8080/auth/v1/
 # Calls         ws://localhost:7880
+# Guest links   http://localhost:8020/meet/
 # Test mailbox  http://localhost:1080
 name: wren-local
 
@@ -25,6 +27,7 @@ services:
       - "127.0.0.1:7880:7880"
       - "127.0.0.1:7881:7881"
       - "127.0.0.1:7882:7882/udp"
+      - "127.0.0.1:8020:8020"
 
   signin:
     image: ghcr.io/sebadob/rauthy:0.38.2
@@ -55,6 +58,17 @@ services:
       - ./.local/tuwunel.toml:/etc/tuwunel.toml:ro
     environment:
       TUWUNEL_CONFIG: /etc/tuwunel.toml
+
+  guests:
+    build: ./guests
+    network_mode: "service:net"
+    depends_on: [calls]
+    restart: unless-stopped
+    environment:
+      WREN_CALL_URL: ws://localhost:7880
+      WREN_CALL_API: http://localhost:7880
+    volumes:
+      - ./.local/livekit.yaml:/etc/livekit.yaml:ro
 
   mail:
     image: marlonb/mailcrab:latest

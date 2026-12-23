@@ -8,6 +8,8 @@
 #               It only ever sees encrypted content.
 #   signin      Rauthy (Rust). Accounts, passkeys, roles and groups.
 #   calls       LiveKit. Carries the audio and video of meetings.
+#   guests      Guest links (Rust). Lets people without Wren join one meeting
+#               from a browser, after someone in it lets them in.
 name: wren
 
 services:
@@ -25,7 +27,7 @@ services:
       - proxy_data:/data
       - proxy_config:/config
     networks: [default, edge]
-    depends_on: [homeserver, signin, calls]
+    depends_on: [homeserver, signin, calls, guests]
 
   signin:
     image: ghcr.io/sebadob/rauthy:0.38.2
@@ -57,6 +59,25 @@ services:
       - ./config/tuwunel.toml:/etc/tuwunel.toml:ro
     environment:
       TUWUNEL_CONFIG: /etc/tuwunel.toml
+
+  # Built here from ./guests the first time (a few minutes). It keeps nothing
+  # on disk. The call server's own config is where it finds the call key's
+  # name and secret, so there is nothing to set up.
+  guests:
+    build: ./guests
+    restart: unless-stopped
+    depends_on: [calls]
+    environment:
+      WREN_CALL_URL: wss://${TEAM_DOMAIN}/livekit
+    volumes:
+      - ./config/livekit.yaml:/etc/livekit.yaml:ro
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    # Only to read livekit.yaml, which only its owner may read.
+    cap_add: [DAC_OVERRIDE]
+    # It needs a few MB. A limit, because anyone on the internet can reach it.
+    mem_limit: 256m
 
 networks:
   # Only the proxy and the sign-in server are on this network. The sign-in

@@ -4,6 +4,7 @@ name: CI
 #   - check and test the Flutter app,
 #   - test the Rust crates (the chat core against a real Tuwunel server, the
 #     mail engine against a real GreenMail server, both in containers),
+#   - test the guest link service and its web page,
 #   - build the whole app on Linux, Windows and macOS.
 
 on:
@@ -171,6 +172,38 @@ jobs:
 
       - name: Test wren-docs
         working-directory: crates/wren-docs
+        run: cargo test --locked
+
+  guests:
+    name: Guest links (server/guests)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/guests/web/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server/guests
+
+      # The tests with real browsers (web/e2e) need a call server, which CI
+      # does not run.
+      - name: Test and build the page
+        working-directory: server/guests/web
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Test the service
+        working-directory: server/guests
         run: cargo test --locked
 
   build:

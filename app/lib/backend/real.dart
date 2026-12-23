@@ -18,6 +18,8 @@ import '../features/contacts/contacts_state.dart';
 import '../features/contacts/people.dart';
 import '../features/docs/doc_live.dart';
 import '../features/docs/docs_state.dart';
+import '../features/meetings/guest_door.dart';
+import '../features/meetings/guests_state.dart';
 import '../features/meetings/livekit_call.dart';
 import '../features/meetings/meetings_state.dart';
 import '../features/tasks/tasks_state.dart';
@@ -77,6 +79,10 @@ final teamStoreProvider = Provider<RecordStore>((ref) {
 });
 
 RecordStore _spacesStore(Ref ref) => ref.watch(spacesHubProvider) ?? MemoryRecordStore(me: '');
+
+/// Where guest links live, when not at `/meet` on the team's own address. For
+/// the test server on this computer (server/local-up.sh), which has no proxy.
+const _guestAddress = String.fromEnvironment('WREN_GUEST_URL');
 
 /// Starts the Rust core and returns the providers that make the app talk to
 /// the team's server, the person's AI, and ElevenLabs, instead of sample data.
@@ -157,6 +163,16 @@ Future<List<Override>> realBackends({Directory? dataDir, Future<void> Function(S
         nameOf: (who) => callName(who, ref.read(teamPeopleProvider).value ?? const <Person>[]),
       ),
     ),
+    // Guest links live on the team's server, next to the call server.
+    guestDoorProvider.overrideWith((ref) {
+      final account = ref.watch(sessionProvider);
+      if (account == null) return null;
+      final base = _guestAddress.isNotEmpty ? _guestAddress : '${account.homeserver.replaceFirst(RegExp(r'/+$'), '')}/meet';
+      return (roomId) => HttpGuestDoor(
+        base: base,
+        pass: () async => (await rust.callTicket(roomId: roomId)).token,
+      );
+    }),
     voicePlayerProvider.overrideWithValue(AudioVoicePlayer()),
     voiceRecorderProvider.overrideWithValue(MicRecorder(temp)),
     aiServiceProvider.overrideWith((ref) {

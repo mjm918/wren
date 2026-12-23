@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import 'call_models.dart';
+import 'guest_link.dart';
 
 /// One line of the sample talk: who says it and what.
 @immutable
@@ -295,6 +296,9 @@ class DemoMeetingsRepository implements MeetingsRepository {
     for (final m in _all)
       if (m.id != meetingId) m,
   ]);
+
+  @override
+  Future<void> setGuests(String meetingId, GuestLink link) async => _set([for (final m in _all) m.id == meetingId ? m.copyWith(guests: link) : m]);
 
   @override
   Future<void> markEnded(String meetingId, Duration length) async {

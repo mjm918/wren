@@ -3,9 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/tokens.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import 'calendar_logic.dart';
@@ -469,7 +469,7 @@ class _TimeGridState extends State<TimeGrid> {
       title: o.event.title,
       time: o.minutes >= 60 ? '${timeOf(o.start)} to ${timeOf(o.end)}' : timeOf(o.start),
       footer: o.key == widget.callKey && n > 1 ? '$n people' : null,
-      footerIcon: LucideIcons.video,
+      footerIcon: WIcons.video,
       color: calendarColor(t, cals[o.event.calendarId]),
       selected: o.key == widget.selectedKey,
       ghost: ghost,

@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../state/app_state.dart';
 import '../../state/clock.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../contacts/kit.dart';
@@ -134,24 +134,24 @@ class _DocListState extends ConsumerState<DocList> {
       anchor: anchor,
       width: 230,
       items: [
-        WMenuItem(label: 'Rename…', icon: LucideIcons.pencil, onTap: () => _rename(doc)),
+        WMenuItem(label: 'Rename…', icon: WIcons.pencil, onTap: () => _rename(doc)),
         WMenuItem(
           label: doc.pinned ? 'Unpin' : 'Pin to the top',
-          icon: doc.pinned ? LucideIcons.pinOff : LucideIcons.pin,
+          icon: doc.pinned ? WIcons.pinOff : WIcons.pin,
           onTap: () => _repo.setPinned(doc.id, !doc.pinned),
         ),
         const WMenuItem.divider(),
         for (final f in folders)
           WMenuItem(
             label: 'Move to ${f.name}',
-            icon: LucideIcons.folder,
+            icon: WIcons.folder,
             checked: doc.folderId == f.id,
             onTap: () => _repo.moveDoc(doc.id, f.id),
           ),
-        if (doc.folderId != null) WMenuItem(label: 'Take out of the folder', icon: LucideIcons.folderOpen, onTap: () => _repo.moveDoc(doc.id, null)),
-        WMenuItem(label: 'Move to a new folder…', icon: LucideIcons.folderPlus, onTap: () => _newFolder(moveIn: doc)),
+        if (doc.folderId != null) WMenuItem(label: 'Take out of the folder', icon: WIcons.folderOpen, onTap: () => _repo.moveDoc(doc.id, null)),
+        WMenuItem(label: 'Move to a new folder…', icon: WIcons.folderPlus, onTap: () => _newFolder(moveIn: doc)),
         const WMenuItem.divider(),
-        WMenuItem(label: 'Delete…', icon: LucideIcons.trash2, danger: true, onTap: () => _delete(doc)),
+        WMenuItem(label: 'Delete…', icon: WIcons.trash, danger: true, onTap: () => _delete(doc)),
       ],
     );
   }
@@ -162,12 +162,12 @@ class _DocListState extends ConsumerState<DocList> {
       anchor: anchor,
       width: 210,
       items: [
-        WMenuItem(label: 'New doc here', icon: LucideIcons.squarePen, onTap: () => _newDoc(folderId: folder.id)),
-        WMenuItem(label: 'Rename…', icon: LucideIcons.pencil, onTap: () => _renameFolder(folder)),
+        WMenuItem(label: 'New doc here', icon: WIcons.squarePen, onTap: () => _newDoc(folderId: folder.id)),
+        WMenuItem(label: 'Rename…', icon: WIcons.pencil, onTap: () => _renameFolder(folder)),
         const WMenuItem.divider(),
         WMenuItem(
           label: 'Delete folder',
-          icon: LucideIcons.trash2,
+          icon: WIcons.trash,
           danger: true,
           hint: 'Docs in it are kept',
           onTap: () => _repo.deleteFolder(folder.id),
@@ -207,7 +207,7 @@ class _DocListState extends ConsumerState<DocList> {
       }
       for (final f in folders) {
         final inside = docs.where((d) => !d.pinned && d.folderId == f.id).toList();
-        children.add(_Header(f.name, icon: LucideIcons.folder, first: children.isEmpty, onMenu: (anchor) => _folderMenu(anchor, f)));
+        children.add(_Header(f.name, icon: WIcons.folder, first: children.isEmpty, onMenu: (anchor) => _folderMenu(anchor, f)));
         children.addAll(inside.map(row));
         if (inside.isEmpty) {
           children.add(Padding(padding: const EdgeInsets.fromLTRB(20, 2, 20, 6), child: Text('No docs in this folder', style: t.small)));
@@ -231,7 +231,7 @@ class _DocListState extends ConsumerState<DocList> {
               child: Row(
                 children: [
                   Expanded(child: Text('Docs', style: t.title)),
-                  WIconButton(icon: LucideIcons.squarePen, label: 'New doc', onTap: _newDoc),
+                  WIconButton(icon: WIcons.squarePen, label: 'New doc', onTap: _newDoc),
                 ],
               ),
             ),
@@ -245,7 +245,7 @@ class _DocListState extends ConsumerState<DocList> {
             radius: 9,
             padding: const EdgeInsets.only(left: 8, right: 4),
             hint: 'Search docs',
-            leading: Icon(LucideIcons.search, size: 14, color: t.t2),
+            leading: Icon(WIcons.search, size: 14, color: t.t2),
             onChanged: (v) => ref.set(docSearchProvider, v),
           ),
         ),
@@ -261,7 +261,7 @@ class _DocListState extends ConsumerState<DocList> {
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
           child: Row(
             children: [
-              Icon(LucideIcons.lock, size: 12, color: t.t2),
+              Icon(WIcons.lock, size: 12, color: t.t2),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -309,7 +309,7 @@ class _Header extends StatelessWidget {
                     width: 20,
                     height: 16,
                     decoration: BoxDecoration(color: s.hovered ? t.f2 : Colors.transparent, borderRadius: BorderRadius.circular(5)),
-                    child: Icon(LucideIcons.ellipsis, size: 13, color: t.t2),
+                    child: Icon(WIcons.ellipsis, size: 13, color: t.t2),
                   ),
                 ),
               ),
@@ -391,7 +391,7 @@ class _DocRow extends ConsumerWidget {
                                 color: m.hovered ? (selected ? const Color(0x38FFFFFF) : t.f3) : Colors.transparent,
                                 borderRadius: BorderRadius.circular(5),
                               ),
-                              child: Icon(LucideIcons.ellipsis, size: 14, color: second),
+                              child: Icon(WIcons.ellipsis, size: 14, color: second),
                             ),
                           ),
                         )
@@ -409,7 +409,7 @@ class _DocRow extends ConsumerWidget {
                   child: Row(
                     children: [
                       if (doc.icon == 'ai' && here.isEmpty) ...[
-                        Icon(LucideIcons.sparkle, size: 12, color: selected ? Colors.white : t.accentText),
+                        Icon(WIcons.sparkle, size: 12, color: selected ? Colors.white : t.accentText),
                         const SizedBox(width: 4),
                       ],
                       Expanded(

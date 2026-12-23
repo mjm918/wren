@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../data/models.dart';
@@ -8,6 +7,7 @@ import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
@@ -39,8 +39,8 @@ class ChatList extends ConsumerWidget {
               child: Row(
                 children: [
                   Expanded(child: Text('Messenger', style: t.title)),
-                  WIconButton(icon: LucideIcons.listFilter, label: 'Filter', onTap: () {}),
-                  WIconButton(icon: LucideIcons.squarePen, label: 'New chat', onTap: () => ref.set(newChatOpenProvider, true)),
+                  WIconButton(icon: WIcons.listFilter, label: 'Filter', onTap: () {}),
+                  WIconButton(icon: WIcons.squarePen, label: 'New chat', onTap: () => ref.set(newChatOpenProvider, true)),
                 ],
               ),
             ),
@@ -124,7 +124,7 @@ class ChatRow extends StatelessWidget {
               Row(
                 children: [
                   switch (chat.kind) {
-                    ChatKind.channel => GlyphTile(icon: LucideIcons.hash, onAccent: selected),
+                    ChatKind.channel => GlyphTile(icon: WIcons.hash, onAccent: selected),
                     ChatKind.ai => Avatar(name: chat.name, size: 40, ai: true),
                     ChatKind.person => Avatar(name: chat.name, size: 40),
                   },
@@ -146,7 +146,7 @@ class ChatRow extends StatelessWidget {
                         ),
                         Row(
                           children: [
-                            if (chat.voicePreview) ...[Icon(LucideIcons.mic, size: 12, color: fg2), const SizedBox(width: 5)],
+                            if (chat.voicePreview) ...[Icon(WIcons.mic, size: 12, color: fg2), const SizedBox(width: 5)],
                             Expanded(
                               child: Text(preview, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.small.copyWith(color: fg2)),
                             ),

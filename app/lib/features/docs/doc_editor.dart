@@ -1,3 +1,4 @@
+import '../../widgets/icons.dart';
 import '../sharing/share_sheet.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
@@ -6,7 +7,6 @@ import 'dart:ui' as ui;
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -519,11 +519,11 @@ class DocEditorState extends ConsumerState<DocEditor> {
       alignRight: true,
       width: 250,
       items: [
-        WMenuItem(label: 'Export as Markdown…', icon: LucideIcons.fileDown, onTap: _export),
+        WMenuItem(label: 'Export as Markdown…', icon: WIcons.fileDown, onTap: _export),
         const WMenuItem.divider(),
         WMenuItem(
           label: 'Share with people…',
-          icon: LucideIcons.userPlus,
+          icon: WIcons.userPlus,
           hint: canShare ? null : 'Sharing needs your team\'s server',
           onTap: canShare ? () => showShareSheet(context, kind: DocKinds.doc, id: widget.doc.id, title: widget.doc.shownTitle) : null,
         ),
@@ -543,16 +543,16 @@ class DocEditorState extends ConsumerState<DocEditor> {
       anchor: globalRectOf(anchor),
       width: 190,
       items: [
-        item('Body', LucideIcons.type, ParagraphBlockKeys.type),
-        item('Heading 1', LucideIcons.heading1, HeadingBlockKeys.type, 1),
-        item('Heading 2', LucideIcons.heading2, HeadingBlockKeys.type, 2),
-        item('Heading 3', LucideIcons.heading3, HeadingBlockKeys.type, 3),
+        item('Body', WIcons.type, ParagraphBlockKeys.type),
+        item('Heading 1', WIcons.heading1, HeadingBlockKeys.type, 1),
+        item('Heading 2', WIcons.heading2, HeadingBlockKeys.type, 2),
+        item('Heading 3', WIcons.heading3, HeadingBlockKeys.type, 3),
         const WMenuItem.divider(),
-        item('List', LucideIcons.list, BulletedListBlockKeys.type),
-        item('Numbered', LucideIcons.listOrdered, NumberedListBlockKeys.type),
-        item('To-do', LucideIcons.listTodo, TodoListBlockKeys.type),
-        item('Quote', LucideIcons.textQuote, QuoteBlockKeys.type),
-        item('Note', LucideIcons.textInitial, ParagraphBlockKeys.type, null, true),
+        item('List', WIcons.list, BulletedListBlockKeys.type),
+        item('Numbered', WIcons.listOrdered, NumberedListBlockKeys.type),
+        item('To-do', WIcons.listTodo, TodoListBlockKeys.type),
+        item('Quote', WIcons.textQuote, QuoteBlockKeys.type),
+        item('Note', WIcons.textInitial, ParagraphBlockKeys.type, null, true),
       ],
     );
     keepEditorFocusNotifier.decrease();
@@ -670,7 +670,7 @@ class DocEditorState extends ConsumerState<DocEditor> {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(LucideIcons.circleCheck, size: 14, color: t.ok),
+                                    Icon(WIcons.circleCheck, size: 14, color: t.ok),
                                     const SizedBox(width: 8),
                                     Flexible(child: Text(_toast!, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.body)),
                                   ],
@@ -718,7 +718,7 @@ class DocEditorState extends ConsumerState<DocEditor> {
                       builder: (context, saving, _) => Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (!saving) ...[Icon(LucideIcons.lock, size: 10, color: t.t2), const SizedBox(width: 4)],
+                          if (!saving) ...[Icon(WIcons.lock, size: 10, color: t.t2), const SizedBox(width: 4)],
                           Flexible(child: Text(saving ? 'Saving…' : 'Saved, encrypted', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption)),
                         ],
                       ),
@@ -752,7 +752,7 @@ class DocEditorState extends ConsumerState<DocEditor> {
                                   builder: (context, s, _) => Text(blockLabel(s == null ? null : es.getNodeAtPath(s.start.path)), style: t.label),
                                 ),
                                 const SizedBox(width: 4),
-                                Icon(LucideIcons.chevronsUpDown, size: 11, color: t.t2),
+                                Icon(WIcons.chevronsUpDown, size: 11, color: t.t2),
                               ],
                             ),
                           ),
@@ -760,8 +760,8 @@ class DocEditorState extends ConsumerState<DocEditor> {
                       ),
                       Container(width: 1, height: 14, margin: const EdgeInsets.symmetric(horizontal: 3), color: t.line2),
                       InlineFormatButtons(es: es),
-                      FormatButton(label: 'List', onTap: () => setBlockType(es, BulletedListBlockKeys.type), child: const Icon(LucideIcons.list)),
-                      FormatButton(label: 'Link', onTap: _askLink, child: const Icon(LucideIcons.link)),
+                      FormatButton(label: 'List', onTap: () => setBlockType(es, BulletedListBlockKeys.type), child: const Icon(WIcons.list)),
+                      FormatButton(label: 'Link', onTap: _askLink, child: const Icon(WIcons.link)),
                     ],
                   ),
                 ),
@@ -792,9 +792,9 @@ class DocEditorState extends ConsumerState<DocEditor> {
                   ),
                 ),
               const SizedBox(width: 10),
-              Builder(builder: (anchor) => WButton(label: 'Share', icon: LucideIcons.share, onTap: () => _shareMenu(anchor))),
+              Builder(builder: (anchor) => WButton(label: 'Share', icon: WIcons.share, onTap: () => _shareMenu(anchor))),
               const SizedBox(width: 6),
-              WIconButton(icon: LucideIcons.messageSquare, label: 'Comments', active: widget.commentsOpen, onTap: widget.onToggleComments),
+              WIconButton(icon: WIcons.messageSquare, label: 'Comments', active: widget.commentsOpen, onTap: widget.onToggleComments),
             ],
           ),
         ),

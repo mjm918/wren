@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/tokens.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/pressable.dart';
 import '../calendar/kit/bits.dart';
 import '../calendar/kit/people.dart';
@@ -71,7 +71,7 @@ class TaskRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (task.flagged) ...[const SizedBox(width: 8), Icon(LucideIcons.flag, size: 13, color: t.warn)],
+            if (task.flagged) ...[const SizedBox(width: 8), Icon(WIcons.flag, size: 13, color: t.warn)],
             if (person != null) ...[const SizedBox(width: 12), Face(person!)],
           ],
         ),

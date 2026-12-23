@@ -7,6 +7,7 @@ import 'dart:math';
 import '../data/record_store.dart';
 import '../features/contacts/people.dart';
 import '../features/meetings/call_models.dart';
+import '../features/meetings/guest_link.dart';
 import '../src/rust/api/core.dart' as rust;
 
 /// The room every person of the team is in. It holds the team's shared data
@@ -145,6 +146,7 @@ class RecordMeetingsRepository implements MeetingsRepository {
       people: [if (by.isNotEmpty && by != store.me) names[by] ?? nameFor(by, null)],
       live: d['live'] == true,
       ended: d['ended'] == true,
+      guests: GuestLink.fromData(d['guest']),
     );
   }
 
@@ -163,10 +165,15 @@ class RecordMeetingsRepository implements MeetingsRepository {
 
   @override
   Future<Meeting?> findByCode(String code) async {
-    final wanted = meetingCodeFrom(code);
-    if (wanted.isEmpty) return null;
-    final found = (await store.list(meetingKind)).where((r) => r.data['ended'] != true && r.data['code'] == wanted).firstOrNull;
+    final typed = meetingCodeFrom(code);
+    if (typed.isEmpty) return null;
+    // Somebody of the team may paste the link that was meant for guests.
+    final guestLink = GuestLink.idIn(code);
+    final found = (await store.list(
+      meetingKind,
+    )).where((r) => r.data['ended'] != true && (r.data['code'] == typed || (guestLink != null && GuestLink.fromData(r.data['guest'])?.id == guestLink))).firstOrNull;
     if (found == null) return null;
+    final wanted = found.data['code'] as String? ?? found.id;
     // Joining the meeting's room is what lets this person into its call.
     final roomId = await openRoom(roomAddress(wanted), found.data['title'] as String? ?? 'Meeting');
     return _meeting(Record(kind: meetingKind, id: found.id, data: {...found.data, 'room': roomId}, updatedAt: found.updatedAt));
@@ -177,6 +184,13 @@ class RecordMeetingsRepository implements MeetingsRepository {
     final r = (await store.list(meetingKind)).where((r) => r.id == meetingId).firstOrNull;
     if (r == null) return;
     await store.put(meetingKind, meetingId, {...r.data, 'live': false, 'ended': true, 'minutes': max(1, length.inMinutes)});
+  }
+
+  @override
+  Future<void> setGuests(String meetingId, GuestLink link) async {
+    final r = (await store.list(meetingKind)).where((r) => r.id == meetingId).firstOrNull;
+    if (r == null) return;
+    await store.put(meetingKind, meetingId, {...r.data, 'guest': link.toData()});
   }
 
   @override
@@ -196,9 +210,6 @@ class CallKeyEvent {
   /// Who sent it. The chat server vouches for this, so it can be trusted.
   final String sender;
 }
-
-/// A call key and when it was made.
-typedef CallKey = ({String key, int madeAt});
 
 Map<String, dynamic>? _content(CallKeyEvent e) {
   try {
@@ -422,7 +433,7 @@ class MatrixCallTickets implements CallTicketSource {
         }
       }
       if (key == null) {
-        final fresh = (key: base64UrlEncode([for (var i = 0; i < 32; i++) _random.nextInt(256)]), madeAt: _clock());
+        final fresh = (key: _newKey(), madeAt: _clock());
         await _sendKey(roomId, _json(fresh, myId)).timeout(const Duration(seconds: 20));
         _note('new key sent after ${watch.elapsedMilliseconds} ms');
         // Two people may have made a key at the same moment: read again, so
@@ -440,8 +451,11 @@ class MatrixCallTickets implements CallTicketSource {
       unawaited(arrived.close());
     }
     _note('done after ${watch.elapsedMilliseconds} ms');
-    return CallTicket(url: pass.url, token: pass.token, e2eeKey: key!.key, laterKeys: _follow(roomId, key, myId, note), who: who);
+    final (laterKeys, changeKey) = _follow(roomId, key!, myId, note);
+    return CallTicket(url: pass.url, token: pass.token, e2eeKey: key.key, keyMadeAt: key.madeAt, laterKeys: laterKeys, changeKey: changeKey, who: who);
   }
+
+  String _newKey() => base64UrlEncode([for (var i = 0; i < 32; i++) _random.nextInt(256)]);
 
   Future<bool> _othersInRoom(String roomId) async {
     try {
@@ -454,20 +468,22 @@ class MatrixCallTickets implements CallTicketSource {
   /// While someone listens (the call is on): gives each newer key of the
   /// room, keeps track of who is who, and sends the current key and this
   /// device's code again when a new person joins the room.
-  Stream<String> _follow(String roomId, CallKey start, String? myId, void Function(CallKeyEvent) note) {
-    late final StreamController<String> out;
+  ///
+  /// The second part gives the room a new key, for everyone in it.
+  (Stream<CallKey>, Future<void> Function()) _follow(String roomId, CallKey start, String? myId, void Function(CallKeyEvent) note) {
+    late final StreamController<CallKey> out;
     StreamSubscription<CallKeyEvent>? keys;
     StreamSubscription<int>? members;
     var current = start;
     var count = 0;
-    out = StreamController<String>(
+    out = StreamController<CallKey>(
       onListen: () {
         keys = _watchKeys(roomId).listen((e) {
           note(e);
           final k = _readKey(e);
           if (k == null || k.key == current.key || !_newerKey(k, current)) return;
           current = k;
-          out.add(k.key);
+          out.add(k);
         }, onError: (Object _) {});
         members = _watchMembers(roomId).listen((n) {
           final grew = count > 0 && n > count;
@@ -480,6 +496,15 @@ class MatrixCallTickets implements CallTicketSource {
         unawaited(members?.cancel());
       },
     );
-    return out.stream;
+    Future<void> change() async {
+      // Never older than the one it replaces, also when a clock is wrong.
+      final fresh = (key: _newKey(), madeAt: max(_clock(), current.madeAt + 1));
+      await _sendKey(roomId, _json(fresh, myId)).timeout(const Duration(seconds: 20));
+      if (!_newerKey(fresh, current)) return;
+      current = fresh;
+      if (!out.isClosed) out.add(fresh);
+    }
+
+    return (out.stream, change);
   }
 }

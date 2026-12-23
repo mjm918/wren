@@ -5,6 +5,7 @@ import 'package:window_manager/window_manager.dart';
 
 import '../../theme/tokens.dart';
 import '../../widgets/avatar.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
 
@@ -122,54 +123,12 @@ class _StarButtonState extends State<StarButton> with SingleTickerProviderStateM
           decoration: BoxDecoration(color: s.hovered ? t.f2 : Colors.transparent, borderRadius: BorderRadius.circular(7)),
           child: ScaleTransition(
             scale: Tween(begin: .55, end: 1.0).animate(CurvedAnimation(parent: _c, curve: WMotion.spring)),
-            child: CustomPaint(
-              size: const Size.square(16),
-              painter: _StarPainter(color: widget.on ? t.warn : (s.hovered ? t.tx : t.t2), filled: widget.on),
-            ),
+            child: Icon(WIcons.star, size: 16, color: widget.on ? t.warn : (s.hovered ? t.tx : t.t2)),
           ),
         ),
       ),
     );
   }
-}
-
-class _StarPainter extends CustomPainter {
-  _StarPainter({required this.color, required this.filled});
-  final Color color;
-  final bool filled;
-
-  // The star from the design board, on a 24 by 24 grid.
-  static const _points = <Offset>[
-    Offset(12, 3),
-    Offset(14.7, 8.6),
-    Offset(20.8, 9.5),
-    Offset(16.4, 13.8),
-    Offset(17.4, 19.9),
-    Offset(12, 17),
-    Offset(6.6, 19.9),
-    Offset(7.6, 13.8),
-    Offset(3.2, 9.5),
-    Offset(9.3, 8.6),
-  ];
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final k = size.width / 24;
-    final path = Path()..addPolygon([for (final p in _points) p * k], true);
-    if (filled) canvas.drawPath(path, Paint()..color = color);
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.7 * k
-        ..strokeJoin = StrokeJoin.round
-        ..strokeCap = StrokeCap.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_StarPainter old) => old.color != color || old.filled != filled;
 }
 
 /// One of the round buttons under the name: a 44px circle with a word below.

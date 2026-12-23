@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../state/app_state.dart';
@@ -11,6 +10,7 @@ import '../../state/clock.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
@@ -72,7 +72,7 @@ class MailList extends ConsumerWidget {
                                     turns: menuOpen ? .5 : 0,
                                     duration: const Duration(milliseconds: 220),
                                     curve: WMotion.easeOut,
-                                    child: Icon(LucideIcons.chevronDown, size: 13, color: t.t2),
+                                    child: Icon(WIcons.chevronDown, size: 13, color: t.t2),
                                   ),
                                 ],
                               ),
@@ -87,7 +87,7 @@ class MailList extends ConsumerWidget {
                     ),
                   ),
                   WIconButton(
-                    icon: LucideIcons.listFilter,
+                    icon: WIcons.listFilter,
                     label: 'Search and filter',
                     active: searchOpen || filter != MailFilter.all || query.isNotEmpty,
                     onTap: () {
@@ -98,7 +98,7 @@ class MailList extends ConsumerWidget {
                       ref.set(mailSearchOpenProvider, !searchOpen);
                     },
                   ),
-                  WIconButton(icon: LucideIcons.squarePen, label: 'New email', onTap: () => mailCompose(ref)),
+                  WIconButton(icon: WIcons.squarePen, label: 'New email', onTap: () => mailCompose(ref)),
                 ],
               ),
             ),
@@ -119,7 +119,7 @@ class MailList extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(20, 9, 20, 8),
             child: Row(
               children: [
-                Icon(LucideIcons.arrowDownWideNarrow, size: 12, color: t.t2),
+                Icon(WIcons.sort, size: 12, color: t.t2),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -239,7 +239,7 @@ class _SearchRowState extends ConsumerState<_SearchRow> {
               height: 28,
               radius: 8,
               hint: 'Search',
-              leading: Icon(LucideIcons.search, size: 14, color: t.t2),
+              leading: Icon(WIcons.search, size: 14, color: t.t2),
               padding: const EdgeInsets.only(left: 8, right: 8),
               onChanged: _typed,
             ),
@@ -321,21 +321,21 @@ class MailRow extends StatelessWidget {
                               const SizedBox(width: 6),
                               Semantics(
                                 label: 'Flagged',
-                                child: Icon(LucideIcons.flag, size: 11, color: selected ? Colors.white : t.warn),
+                                child: Icon(WIcons.flag, size: 11, color: selected ? Colors.white : t.warn),
                               ),
                             ],
                             if (th.hasAttachments) ...[
                               const SizedBox(width: 6),
                               Semantics(
                                 label: 'Has a file',
-                                child: Icon(LucideIcons.paperclip, size: 11, color: fg2),
+                                child: Icon(WIcons.paperclip, size: 11, color: fg2),
                               ),
                             ],
                             if (th.encrypted) ...[
                               const SizedBox(width: 6),
                               Semantics(
                                 label: 'Encrypted',
-                                child: Icon(LucideIcons.lock, size: 11, color: fg2),
+                                child: Icon(WIcons.lock, size: 11, color: fg2),
                               ),
                             ],
                             const SizedBox(width: 6),
@@ -445,7 +445,7 @@ class _MailboxMenuState extends ConsumerState<MailboxMenu> {
                         child: Text(a.email, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.captionStrong),
                       ),
                       WIconButton(
-                        icon: LucideIcons.circleMinus,
+                        icon: WIcons.circleMinus,
                         label: 'Remove this account',
                         size: 22,
                         iconSize: 13,
@@ -491,7 +491,7 @@ class _MailboxMenuState extends ConsumerState<MailboxMenu> {
                 const Padding(padding: EdgeInsets.symmetric(vertical: 5, horizontal: 6), child: Hairline()),
               ],
               _MenuRow(
-                icon: LucideIcons.refreshCw,
+                icon: WIcons.refreshCw,
                 label: 'Check for new mail',
                 onTap: () {
                   ref.set(mailMenuOpenProvider, false);
@@ -502,7 +502,7 @@ class _MailboxMenuState extends ConsumerState<MailboxMenu> {
                 },
               ),
               _MenuRow(
-                icon: LucideIcons.plus,
+                icon: WIcons.plus,
                 label: 'Add an account',
                 onTap: () {
                   ref.set(mailMenuOpenProvider, false);

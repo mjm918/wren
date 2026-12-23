@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/tokens.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
@@ -98,8 +98,8 @@ class _TaskDetailsState extends ConsumerState<TaskDetails> {
         for (final s in TaskSection.values) PopItem(label: s.label, value: 'section:${s.name}', checked: s == here),
         if (lists.length > 1) ...[const PopDivider(), const PopLabel('List'), for (final l in lists) PopItem(label: l.name, value: 'list:${l.id}', checked: l.id == task.listId)],
         const PopDivider(),
-        const PopItem(label: 'Hide details', value: 'hide', icon: LucideIcons.panelRight),
-        const PopItem(label: 'Delete task', value: 'delete', icon: LucideIcons.trash2, danger: true),
+        const PopItem(label: 'Hide details', value: 'hide', icon: WIcons.panelRight),
+        const PopItem(label: 'Delete task', value: 'delete', icon: WIcons.trash, danger: true),
       ],
     );
     if (pick == null || !mounted) return;
@@ -147,12 +147,12 @@ class _TaskDetailsState extends ConsumerState<TaskDetails> {
                   Expanded(
                     child: Text('Details', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyStrong),
                   ),
-                  WIconButton(icon: LucideIcons.flag, label: task.flagged ? 'Remove the flag' : 'Flag this task', active: task.flagged, onTap: () => repo.setFlagged(task, !task.flagged)),
+                  WIconButton(icon: WIcons.flag, label: task.flagged ? 'Remove the flag' : 'Flag this task', active: task.flagged, onTap: () => repo.setFlagged(task, !task.flagged)),
                   const SizedBox(width: 4),
                   Builder(
-                    builder: (anchor) => WIconButton(icon: LucideIcons.ellipsis, label: 'More', onTap: () => _more(anchor, lists, today)),
+                    builder: (anchor) => WIconButton(icon: WIcons.ellipsis, label: 'More', onTap: () => _more(anchor, lists, today)),
                   ),
-                  if (widget.floating) ...[const SizedBox(width: 4), WIconButton(icon: LucideIcons.x, label: 'Close details', onTap: widget.onClose)],
+                  if (widget.floating) ...[const SizedBox(width: 4), WIconButton(icon: WIcons.x, label: 'Close details', onTap: widget.onClose)],
                 ],
               ),
             ),
@@ -211,7 +211,7 @@ class _TaskDetailsState extends ConsumerState<TaskDetails> {
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             child: Row(
                               children: [
-                                SizedBox(width: 18, child: Icon(LucideIcons.plus, size: 14, color: t.t3)),
+                                SizedBox(width: 18, child: Icon(WIcons.plus, size: 14, color: t.t3)),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: TextField(
@@ -262,7 +262,7 @@ class _TaskDetailsState extends ConsumerState<TaskDetails> {
                           ).rise()
                         : Hinted(
                             hint: ask == null ? 'AI is not set up yet' : null,
-                            child: SoftButton(label: 'Break it down with AI', icon: LucideIcons.sparkle, onTap: ask == null ? null : () => _breakDown(ask)),
+                            child: SoftButton(label: 'Break it down with AI', icon: WIcons.sparkle, onTap: ask == null ? null : () => _breakDown(ask)),
                           ),
                   ),
                   if (_problem != null)
@@ -366,7 +366,7 @@ class _TaskDetailsState extends ConsumerState<TaskDetails> {
             padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
             child: Row(
               children: [
-                Icon(LucideIcons.lock, size: 12, color: t.t2),
+                Icon(WIcons.lock, size: 12, color: t.t2),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text('Encrypted. Only people with this list can read it.', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption),

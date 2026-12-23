@@ -4,13 +4,13 @@ import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../state/app_state.dart';
 import '../../state/clock.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
@@ -47,9 +47,9 @@ class PersonPage extends ConsumerWidget {
         DragBar(
           padding: const EdgeInsets.only(left: 14, right: 12),
           children: [
-            WIconButton(icon: LucideIcons.chevronLeft, label: 'Previous person', onTap: canMove ? () => go(-1) : null),
+            WIconButton(icon: WIcons.chevronLeft, label: 'Previous person', onTap: canMove ? () => go(-1) : null),
             const SizedBox(width: 4),
-            WIconButton(icon: LucideIcons.chevronRight, label: 'Next person', onTap: canMove ? () => go(1) : null),
+            WIconButton(icon: WIcons.chevronRight, label: 'Next person', onTap: canMove ? () => go(1) : null),
             Expanded(
               child: IgnorePointer(
                 child: Padding(
@@ -66,7 +66,7 @@ class PersonPage extends ConsumerWidget {
             const SizedBox(width: 8),
             WButton(label: 'Edit', onTap: () => showContactSheet(context, entry: entry)),
             const SizedBox(width: 8),
-            WButton(label: 'Ask AI', icon: LucideIcons.sparkle, primary: aiOpen, onTap: onToggleAi),
+            WButton(label: 'Ask AI', icon: WIcons.sparkle, primary: aiOpen, onTap: onToggleAi),
           ],
         ),
         Expanded(
@@ -191,25 +191,25 @@ class _PersonBodyState extends ConsumerState<_PersonBody> {
                 Gate(
                   on: message != null,
                   hint: 'Chats are not connected here yet',
-                  child: ActionCircle(icon: LucideIcons.messageCircle, label: 'Message', onTap: () => message?.call(p)),
+                  child: ActionCircle(icon: WIcons.messageCircle, label: 'Message', onTap: () => message?.call(p)),
                 ),
                 const SizedBox(width: 10),
                 Gate(
                   on: call != null,
                   hint: 'Calls are not connected here yet',
-                  child: ActionCircle(icon: LucideIcons.phone, label: 'Call', onTap: () => call?.call(p)),
+                  child: ActionCircle(icon: WIcons.phone, label: 'Call', onTap: () => call?.call(p)),
                 ),
                 const SizedBox(width: 10),
                 Gate(
                   on: video != null,
                   hint: 'Video calls are not connected here yet',
-                  child: ActionCircle(icon: LucideIcons.video, label: 'Video', onTap: () => video?.call(p)),
+                  child: ActionCircle(icon: WIcons.video, label: 'Video', onTap: () => video?.call(p)),
                 ),
                 const SizedBox(width: 10),
                 Gate(
                   on: mail != null && hasEmail,
                   hint: hasEmail ? 'Email is not connected here yet' : 'No email address for ${p.firstName}',
-                  child: ActionCircle(icon: LucideIcons.mail, label: 'Mail', onTap: () => mail?.call(p)),
+                  child: ActionCircle(icon: WIcons.mail, label: 'Mail', onTap: () => mail?.call(p)),
                 ),
               ],
             ).rise(2),
@@ -358,7 +358,7 @@ class _PersonBodyState extends ConsumerState<_PersonBody> {
                 offset: const Offset(6, 0),
                 child: Builder(
                   builder: (anchor) => WIconButton(
-                    icon: LucideIcons.plus,
+                    icon: WIcons.plus,
                     label: 'Change groups',
                     size: 24,
                     iconSize: 14,
@@ -373,7 +373,7 @@ class _PersonBodyState extends ConsumerState<_PersonBody> {
           constraints: const BoxConstraints(minHeight: 34),
           child: Row(
             children: [
-              Icon(LucideIcons.shieldCheck, size: 13, color: t.t2),
+              Icon(WIcons.shieldCheck, size: 13, color: t.t2),
               const SizedBox(width: 7),
               Expanded(
                 child: Text("The role is managed by your team's sign-in server", maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption),
@@ -463,8 +463,8 @@ class _CopyButtonState extends State<_CopyButton> {
           height: 28,
           decoration: BoxDecoration(color: s.hovered ? t.f2 : Colors.transparent, borderRadius: BorderRadius.circular(7)),
           child: _copied
-              ? Icon(LucideIcons.check, key: const ValueKey('done'), size: 16, color: t.ok).pop(origin: Alignment.center)
-              : Icon(LucideIcons.copy, key: const ValueKey('copy'), size: 16, color: s.hovered ? t.tx : t.t2),
+              ? Icon(WIcons.check, key: const ValueKey('done'), size: 16, color: t.ok).pop(origin: Alignment.center)
+              : Icon(WIcons.copy, key: const ValueKey('copy'), size: 16, color: s.hovered ? t.tx : t.t2),
         ),
       ),
     );
@@ -554,7 +554,7 @@ class _DeviceRowState extends State<_DeviceRow> {
         key: const ValueKey('ok'),
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(LucideIcons.check, size: 14, color: t.ok),
+          Icon(WIcons.check, size: 14, color: t.ok),
           const SizedBox(width: 5),
           Text('Verified', style: small.copyWith(color: t.ok)),
         ],
@@ -574,7 +574,7 @@ class _DeviceRowState extends State<_DeviceRow> {
       constraints: const BoxConstraints(minHeight: 52),
       child: Row(
         children: [
-          GlyphTile(icon: d.kind == DeviceKind.phone ? LucideIcons.smartphone : LucideIcons.laptop, size: 34, iconSize: 16),
+          GlyphTile(icon: d.kind == DeviceKind.phone ? WIcons.smartphone : WIcons.laptop, size: 34, iconSize: 16),
           const SizedBox(width: 10),
           Expanded(
             child: Column(

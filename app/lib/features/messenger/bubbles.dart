@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../data/models.dart';
 import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
@@ -110,7 +110,7 @@ class MessageView extends StatelessWidget {
                       spacing: 5,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Icon(LucideIcons.languages, size: 12, color: t.t2),
+                        Icon(WIcons.languages, size: 12, color: t.t2),
                         Text('Translated from ${m.translatedFrom}', style: t.caption),
                         Pressable(
                           onTap: () {},
@@ -140,7 +140,7 @@ class MessageView extends StatelessWidget {
                 duration: WMotion.fast,
                 opacity: hovered ? 1 : 0,
               alwaysIncludeSemantics: true,
-                child: WIconButton(icon: LucideIcons.thumbsUp, label: 'Thumbs up', size: 26, iconSize: 14, onTap: onThumb),
+                child: WIconButton(icon: WIcons.thumbsUp, label: 'Thumbs up', size: 26, iconSize: 14, onTap: onThumb),
               ),
             ),
         ],
@@ -183,7 +183,7 @@ class _Reaction extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(LucideIcons.thumbsUp, size: 11, color: Colors.white),
+          const Icon(WIcons.thumbsUp, size: 11, color: Colors.white),
           const SizedBox(width: 3),
           Text(
             '$count',
@@ -248,7 +248,7 @@ class _DocCardState extends ConsumerState<_DocCard> {
           padding: const EdgeInsets.fromLTRB(9, 9, 12, 9),
           child: Row(
             children: [
-              const GlyphTile(icon: LucideIcons.fileText, size: 34),
+              const GlyphTile(icon: WIcons.fileText, size: 34),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -264,7 +264,7 @@ class _DocCardState extends ConsumerState<_DocCard> {
                   ],
                 ),
               ),
-              Icon(LucideIcons.chevronRight, size: 14, color: t.t3),
+              Icon(WIcons.chevronRight, size: 14, color: t.t3),
             ],
           ),
         ),
@@ -340,7 +340,7 @@ class _VoiceBubbleState extends ConsumerState<_VoiceBubble> {
                   width: 30,
                   height: 30,
                   decoration: BoxDecoration(color: t.accent, shape: BoxShape.circle),
-                  child: Icon(_playing ? LucideIcons.pause : LucideIcons.play, size: 13, color: Colors.white),
+                  child: Icon(_playing ? WIcons.pause : WIcons.play, size: 13, color: Colors.white),
                 ),
               ),
               const SizedBox(width: 10),

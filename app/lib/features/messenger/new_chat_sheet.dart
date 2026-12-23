@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../data/models.dart';
 import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
 
@@ -151,7 +151,7 @@ class _NewChatSheetState extends ConsumerState<NewChatSheet> {
                         child: Row(
                           children: [
                             Expanded(child: Text('New chat', style: t.title)),
-                            WIconButton(icon: LucideIcons.x, label: 'Close', onTap: _close),
+                            WIconButton(icon: WIcons.x, label: 'Close', onTap: _close),
                           ],
                         ),
                       ),
@@ -177,7 +177,7 @@ class _NewChatSheetState extends ConsumerState<NewChatSheet> {
                               child: WField(
                                 controller: _name,
                                 hint: 'Channel name',
-                                leading: Icon(LucideIcons.hash, size: 14, color: t.t3),
+                                leading: Icon(WIcons.hash, size: 14, color: t.t3),
                                 onChanged: (_) {
                                   if (_error != null) setState(() => _error = null);
                                 },
@@ -192,7 +192,7 @@ class _NewChatSheetState extends ConsumerState<NewChatSheet> {
                         controller: _search,
                         autofocus: true,
                         hint: _mode == 0 ? 'Search people' : 'Add people',
-                        leading: Icon(LucideIcons.search, size: 14, color: t.t3),
+                        leading: Icon(WIcons.search, size: 14, color: t.t3),
                         onChanged: _onSearch,
                       ),
                     ),
@@ -291,8 +291,8 @@ class _PersonRow extends StatelessWidget {
                 AnimatedSwitcher(
                   duration: WMotion.fast,
                   child: picked!
-                      ? Icon(LucideIcons.circleCheck, key: const ValueKey(true), size: 17, color: t.accent)
-                      : Icon(LucideIcons.circle, key: const ValueKey(false), size: 17, color: t.t3),
+                      ? Icon(WIcons.circleCheck, key: const ValueKey(true), size: 17, color: t.accent)
+                      : Icon(WIcons.circle, key: const ValueKey(false), size: 17, color: t.t3),
                 ),
             ],
           ),

@@ -4,12 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../shell/sidebar.dart' show fakeTrafficLightsProvider;
 import '../../theme/tokens.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
@@ -93,7 +93,7 @@ class SignInScreen extends ConsumerWidget {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(LucideIcons.lock, size: 12, color: t.t2),
+                        Icon(WIcons.lock, size: 12, color: t.t2),
                         const SizedBox(width: 6),
                         Flexible(child: Text('Open source. Encrypted end to end.', style: t.caption)),
                       ],
@@ -135,7 +135,7 @@ class _AppTile extends StatelessWidget {
           border: Border.all(color: const Color(0x80000000), width: .5),
           boxShadow: const [BoxShadow(color: Color(0x3D000000), blurRadius: 18, offset: Offset(0, 8))],
         ),
-        child: const Icon(LucideIcons.bird, size: 30, color: Colors.white),
+        child: const Icon(WIcons.bird, size: 30, color: Colors.white),
       );
 }
 
@@ -202,7 +202,7 @@ class _Step extends StatelessWidget {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Padding(padding: const EdgeInsets.only(top: 2), child: Icon(LucideIcons.circleAlert, size: 13, color: t.bad)),
+                        Padding(padding: const EdgeInsets.only(top: 2), child: Icon(WIcons.circleAlert, size: 13, color: t.bad)),
                         const SizedBox(width: 7),
                         Expanded(child: Text(error!, style: t.small.copyWith(color: t.bad))),
                       ],
@@ -284,7 +284,7 @@ class _TeamStepState extends ConsumerState<_TeamStep> {
             autofocus: true,
             radius: 10,
             hint: 'team.example.com',
-            leading: Icon(LucideIcons.globe, size: 15, color: t.t2),
+            leading: Icon(WIcons.globe, size: 15, color: t.t2),
             padding: const EdgeInsets.only(left: 11, right: 12),
             onChanged: c.setAddress,
             onSubmitted: (_) => c.continueFromTeam(),
@@ -308,7 +308,7 @@ class _TeamStepState extends ConsumerState<_TeamStep> {
                     padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                     child: Row(
                       children: [
-                        Icon(LucideIcons.circleAlert, size: 16, color: t.warn),
+                        Icon(WIcons.circleAlert, size: 16, color: t.warn),
                         const SizedBox(width: 10),
                         Expanded(child: Text(s.lookupError ?? 'Could not reach this address.', style: t.body)),
                       ],
@@ -325,7 +325,7 @@ class _TeamStepState extends ConsumerState<_TeamStep> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(padding: const EdgeInsets.only(left: 2, top: 2), child: Icon(LucideIcons.lock, size: 12, color: t.t2)),
+              Padding(padding: const EdgeInsets.only(left: 2, top: 2), child: Icon(WIcons.lock, size: 12, color: t.t2)),
               const SizedBox(width: 7),
               Expanded(child: Text('Your team runs its own server. Wren has no server of its own.', style: t.caption)),
             ],
@@ -407,7 +407,7 @@ class _PasskeyStep extends ConsumerWidget {
                   ? Container(
                       key: const ValueKey('ok'),
                       decoration: BoxDecoration(color: t.ok, shape: BoxShape.circle),
-                      child: const Icon(LucideIcons.check, size: 32, color: Colors.white),
+                      child: const Icon(WIcons.check, size: 32, color: Colors.white),
                     ).pop(origin: Alignment.center)
                   : Stack(
                       key: const ValueKey('idle'),
@@ -417,7 +417,7 @@ class _PasskeyStep extends ConsumerWidget {
                         Container(
                           decoration: BoxDecoration(color: t.f2, shape: BoxShape.circle, border: Border.all(color: t.line2, width: .5)),
                           alignment: Alignment.center,
-                          child: Icon(LucideIcons.fingerprint, size: 32, color: t.accentText),
+                          child: Icon(WIcons.fingerprint, size: 32, color: t.accentText),
                         ),
                       ],
                     ),
@@ -432,7 +432,7 @@ class _PasskeyStep extends ConsumerWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(LucideIcons.shieldCheck, size: 12, color: t.t2),
+              Icon(WIcons.shieldCheck, size: 12, color: t.t2),
               const SizedBox(width: 6),
               Flexible(child: Text("Checked by your team's sign-in server", style: t.caption)),
             ],
@@ -529,7 +529,7 @@ class _PasswordStepState extends ConsumerState<_PasswordStep> {
             autofocus: true,
             radius: 10,
             hint: 'aina',
-            leading: Icon(LucideIcons.users, size: 15, color: t.t2),
+            leading: Icon(WIcons.users, size: 15, color: t.t2),
             padding: const EdgeInsets.only(left: 11, right: 12),
             onSubmitted: (_) => _passFocus.requestFocus(),
           ),
@@ -540,7 +540,7 @@ class _PasswordStepState extends ConsumerState<_PasswordStep> {
             focusNode: _passFocus,
             radius: 10,
             obscure: true,
-            leading: Icon(LucideIcons.keyRound, size: 15, color: t.t2),
+            leading: Icon(WIcons.key, size: 15, color: t.t2),
             padding: const EdgeInsets.only(left: 11, right: 12),
             onSubmitted: (_) => _go(),
           ),
@@ -550,7 +550,7 @@ class _PasswordStepState extends ConsumerState<_PasswordStep> {
             WField(
               controller: _code,
               radius: 10,
-              leading: Icon(LucideIcons.shieldCheck, size: 15, color: t.t2),
+              leading: Icon(WIcons.shieldCheck, size: 15, color: t.t2),
               padding: const EdgeInsets.only(left: 11, right: 12),
               onSubmitted: (_) => _go(),
             ),
@@ -633,7 +633,7 @@ class _DeviceStepState extends ConsumerState<_DeviceStep> {
                 const SizedBox(width: 10),
                 WButton(
                   label: s.keyCopied ? 'Copied' : 'Copy',
-                  icon: s.keyCopied ? LucideIcons.check : null,
+                  icon: s.keyCopied ? WIcons.check : null,
                   onTap: s.recoveryKey == null
                       ? null
                       : () {
@@ -658,7 +658,7 @@ class _DeviceStepState extends ConsumerState<_DeviceStep> {
             controller: _key,
             autofocus: true,
             radius: 10,
-            leading: Icon(LucideIcons.keyRound, size: 15, color: t.t2),
+            leading: Icon(WIcons.key, size: 15, color: t.t2),
             padding: const EdgeInsets.only(left: 11, right: 12),
             onSubmitted: c.useRecoveryKey,
           ),
@@ -783,7 +783,7 @@ class _AiStepState extends ConsumerState<_AiStep> {
           Text('You can skip this. Wren works without AI.', textAlign: TextAlign.center, style: t.caption),
         ],
       ),
-      actions: [_big('Open Wren', primary: true, trailing: LucideIcons.arrowRight, onTap: c.finish)],
+      actions: [_big('Open Wren', primary: true, trailing: WIcons.arrowRight, onTap: c.finish)],
     );
   }
 }

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../theme/tokens.dart';
+import '../../../widgets/icons.dart';
 import '../../../widgets/pressable.dart';
 
 /// The round tick box. Fills with colour and the tick springs in.
@@ -151,7 +151,7 @@ class Spark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final icon = Icon(LucideIcons.sparkle, size: size, color: color ?? context.wt.accentText);
+    final icon = Icon(WIcons.sparkle, size: size, color: color ?? context.wt.accentText);
     if (!alive) return icon;
     return icon
         .animate(onPlay: (c) => c.repeat(reverse: true))

@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../shell/sidebar.dart' show SidebarRow;
 import '../state/app_state.dart';
 import '../theme/tokens.dart';
 import '../widgets/controls.dart';
+import '../widgets/icons.dart';
 import '../widgets/motion.dart';
 import '../widgets/surfaces.dart';
 import 'updates.dart';
@@ -142,12 +142,12 @@ class UpdateSidebarRow extends ConsumerWidget {
     final s = ref.watch(updateProvider);
     final Widget? row = switch (s.stage) {
       UpdateStage.ready || UpdateStage.installing => SidebarRow(
-          icon: LucideIcons.circleArrowUp,
+          icon: WIcons.circleArrowUp,
           label: s.stage == UpdateStage.installing ? 'Restarting…' : 'Restart to update',
           onTap: ref.read(updateProvider.notifier).restartToUpdate,
         ),
       UpdateStage.available || UpdateStage.manual => SidebarRow(
-          icon: LucideIcons.circleArrowUp,
+          icon: WIcons.circleArrowUp,
           label: 'New version of Wren',
           onTap: () => ref.set(settingsOpenProvider, true),
         ),

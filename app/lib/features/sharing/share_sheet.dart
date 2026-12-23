@@ -2,12 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../backend/spaces.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/pressable.dart';
 import '../contacts/kit.dart' show showWSheet;
 import '../contacts/people.dart';
@@ -123,7 +123,7 @@ class _ShareSheetState extends ConsumerState<ShareSheet> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(padding: const EdgeInsets.only(top: 1), child: Icon(LucideIcons.lock, size: 13, color: t.t2)),
+              Padding(padding: const EdgeInsets.only(top: 1), child: Icon(WIcons.lock, size: 13, color: t.t2)),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -144,7 +144,7 @@ class _ShareSheetState extends ConsumerState<ShareSheet> {
               radius: 9,
               autofocus: true,
               padding: const EdgeInsets.only(left: 8, right: 4),
-              leading: Icon(LucideIcons.userPlus, size: 14, color: t.t2),
+              leading: Icon(WIcons.userPlus, size: 14, color: t.t2),
             ),
             AnimatedSize(
               duration: const Duration(milliseconds: 220),
@@ -190,7 +190,7 @@ class _ShareSheetState extends ConsumerState<ShareSheet> {
                       trailing: id == me
                           ? null
                           : WIconButton(
-                              icon: LucideIcons.x,
+                              icon: WIcons.x,
                               label: 'Stop sharing with ${byId[id]?.name ?? _shortName(id)}',
                               size: 26,
                               iconSize: 14,

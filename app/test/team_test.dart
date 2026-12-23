@@ -7,6 +7,7 @@ import 'package:wren/backend/team.dart';
 import 'package:wren/data/record_store.dart';
 import 'package:wren/features/contacts/people.dart';
 import 'package:wren/features/meetings/call_models.dart';
+import 'package:wren/features/meetings/guest_link.dart';
 import 'package:wren/src/rust/api/core.dart' as rust;
 
 void main() {
@@ -53,6 +54,20 @@ void main() {
       store = MemoryRecordStore(me: '@aina:x.org');
       opened = [];
       clock = DateTime(2026, 12, 7, 10);
+    });
+
+    test('The guest link is kept with the meeting, and a teammate can paste it to join', () async {
+      final r = repo();
+      final m = await r.startInstant('Launch plan');
+      expect(m.guests, isNull);
+      final link = GuestLink.fresh('call-room');
+      await r.setGuests(m.id, link);
+      expect((await r.watchMeetings().first).single.guests, link);
+      expect((await r.findByCode('https://team.example.com/meet/${link.id}#${link.secret}'))?.id, m.id);
+      expect(opened.last, RecordMeetingsRepository.roomAddress(m.code), reason: 'they join as a teammate, not as a guest');
+      expect(await r.findByCode('https://team.example.com/meet/${GuestLink.fresh('call-room').id}'), isNull);
+      await r.markEnded(m.id, const Duration(minutes: 3));
+      expect(await r.findByCode('https://team.example.com/meet/${link.id}'), isNull);
     });
 
     test('A code is easy to read out and a pasted link works', () {
@@ -231,7 +246,7 @@ void main() {
     test('During a call the key is sent again when a person joins the room, and a newer key is taken over', () async {
       final t = await tickets().ticket('!r');
       final later = <String>[];
-      final sub = t.laterKeys!.listen(later.add);
+      final sub = t.laterKeys!.listen((k) => later.add(k.key));
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(saved, hasLength(1));
 
@@ -261,6 +276,24 @@ void main() {
       members.add(4); // the call is over: nothing is sent any more
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(saved, hasLength(before));
+    });
+
+    test('A call can get a new key: it is saved in the room and the call switches to it', () async {
+      final t = await tickets(now: 5000).ticket('!r');
+      expect(t.keyMadeAt, 5000);
+      final later = <CallKey>[];
+      final sub = t.laterKeys!.listen(later.add);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await t.changeKey!();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(later, hasLength(1));
+      expect(later.single.key, isNot(t.e2eeKey));
+      expect(later.single.madeAt, 5001, reason: 'newer than the old key, though the clock stands still');
+      expect(pickCallKey(saved), later.single.key, reason: 'the others and whoever comes later use it too');
+      arrive(saved.last.json); // it comes back from the server: nothing new
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(later, hasLength(1));
+      await sub.cancel();
     });
 
     /// A pass in the usual form, for the device the call server calls [code].

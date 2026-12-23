@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import 'icons.dart';
 
 /// Colours for people. Picked by a stable hash of the person's id, so the
 /// same person has the same colour on every device.
@@ -54,7 +55,7 @@ class Avatar extends StatelessWidget {
         border: Border.all(color: const Color(0x24000000), width: .5),
       ),
       child: ai
-          ? Icon(LucideIcons.sparkle, size: size * .45, color: Colors.white)
+          ? Icon(WIcons.sparkle, size: size * .45, color: Colors.white)
           : Text(
               initialsOf(name),
               style: TextStyle(fontSize: size * .36, height: 1, fontWeight: FontWeight.w600, color: Colors.white, letterSpacing: 0),

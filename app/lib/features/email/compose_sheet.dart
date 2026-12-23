@@ -3,11 +3,11 @@ import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
 import 'mail_actions.dart';
@@ -140,7 +140,7 @@ class ComposeSheetState extends ConsumerState<ComposeSheet> {
                             Expanded(child: Text(widget.start.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyStrong)),
                             const Kbd('esc'),
                             const SizedBox(width: 6),
-                            WIconButton(icon: LucideIcons.x, label: 'Close', onTap: _close),
+                            WIconButton(icon: WIcons.x, label: 'Close', onTap: _close),
                           ],
                         ),
                       ),
@@ -217,7 +217,7 @@ class ComposeSheetState extends ConsumerState<ComposeSheet> {
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                         child: Row(
                           children: [
-                            Icon(LucideIcons.circleAlert, size: 13, color: t.bad),
+                            Icon(WIcons.circleAlert, size: 13, color: t.bad),
                             const SizedBox(width: 7),
                             Expanded(child: Text(_problem!, style: t.small.copyWith(color: t.bad))),
                           ],
@@ -228,7 +228,7 @@ class ComposeSheetState extends ConsumerState<ComposeSheet> {
                       padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
                       child: Row(
                         children: [
-                          WIconButton(icon: LucideIcons.paperclip, label: 'Attach files', onTap: _attach),
+                          WIconButton(icon: WIcons.paperclip, label: 'Attach files', onTap: _attach),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
@@ -245,7 +245,7 @@ class ComposeSheetState extends ConsumerState<ComposeSheet> {
                           const SizedBox(width: 6),
                           Dimmed(
                             off: _busy,
-                            child: WButton(label: _busy ? 'Sending…' : 'Send', icon: LucideIcons.arrowUp, primary: true, onTap: send),
+                            child: WButton(label: _busy ? 'Sending…' : 'Send', icon: WIcons.arrowUp, primary: true, onTap: send),
                           ),
                         ],
                       ),
@@ -305,14 +305,14 @@ class _FileChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(LucideIcons.paperclip, size: 12, color: t.t2),
+          Icon(WIcons.paperclip, size: 12, color: t.t2),
           const SizedBox(width: 6),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 200),
             child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.label),
           ),
           const SizedBox(width: 2),
-          WIconButton(icon: LucideIcons.x, label: 'Remove $name', size: 20, iconSize: 12, onTap: onRemove),
+          WIconButton(icon: WIcons.x, label: 'Remove $name', size: 20, iconSize: 12, onTap: onRemove),
         ],
       ),
     );

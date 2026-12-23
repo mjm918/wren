@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/tokens.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/surfaces.dart';
 import 'ai_setup.dart';
@@ -88,7 +88,7 @@ class _AiSetupCardState extends ConsumerState<AiSetupCard> {
       child: Column(
         children: [
           _AiRow(
-            icon: LucideIcons.laptop,
+            icon: WIcons.laptop,
             title: 'On this $deviceWord',
             sub: switch (ai.local) {
               LocalState.looking => 'Looking for a model on this $deviceWord.',
@@ -113,7 +113,7 @@ class _AiSetupCardState extends ConsumerState<AiSetupCard> {
           ),
           const Hairline(indent: 56),
           _AiRow(
-            icon: LucideIcons.cloud,
+            icon: WIcons.cloud,
             title: 'Any OpenAI-style service',
             sub: ai.serviceAdded ? '${Uri.tryParse(ai.serviceUrl ?? '')?.host ?? ''} · ${ai.serviceModel}' : 'Paste a web address and a key.',
             trailing: ai.serviceAdded ? added(setup.removeService) : WButton(label: _open == 'service' ? 'Close' : 'Add key', onTap: () => _toggle('service')),
@@ -151,7 +151,7 @@ class _AiSetupCardState extends ConsumerState<AiSetupCard> {
           ),
           const Hairline(indent: 56),
           _AiRow(
-            icon: LucideIcons.audioLines,
+            icon: WIcons.audioLines,
             title: 'ElevenLabs voice',
             sub: 'Live captions, read aloud, voice chat.',
             trailing: ai.voiceAdded ? added(setup.removeVoice) : WButton(label: _open == 'voice' ? 'Close' : 'Add key', onTap: () => _toggle('voice')),
@@ -205,7 +205,7 @@ class SetupTick extends StatelessWidget {
         width: 18,
         height: 18,
         decoration: BoxDecoration(color: context.wt.ok, shape: BoxShape.circle),
-        child: const Icon(LucideIcons.check, size: 12, color: Colors.white),
+        child: const Icon(WIcons.check, size: 12, color: Colors.white),
       ).pop(origin: Alignment.center);
 }
 
@@ -253,7 +253,7 @@ class _KeptNote extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(padding: const EdgeInsets.only(top: 1, left: 2), child: Icon(LucideIcons.lock, size: 12, color: t.t2)),
+        Padding(padding: const EdgeInsets.only(top: 1, left: 2), child: Icon(WIcons.lock, size: 12, color: t.t2)),
         const SizedBox(width: 6),
         Expanded(child: Text(text, style: t.caption)),
       ],

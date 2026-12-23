@@ -2,12 +2,12 @@ import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/surfaces.dart';
 import 'calendar_logic.dart';
@@ -396,11 +396,11 @@ class _CalendarBodyState extends ConsumerState<_CalendarBody> {
                                   ),
                                 ),
                                 const SizedBox(width: 6),
-                                WIconButton(icon: LucideIcons.chevronLeft, label: back, onTap: () => step(-1)),
+                                WIconButton(icon: WIcons.chevronLeft, label: back, onTap: () => step(-1)),
                                 const SizedBox(width: 6),
                                 WButton(label: 'Today', onTap: () => goTo(today)),
                                 const SizedBox(width: 6),
-                                WIconButton(icon: LucideIcons.chevronRight, label: forward, onTap: () => step(1)),
+                                WIconButton(icon: WIcons.chevronRight, label: forward, onTap: () => step(1)),
                                 const SizedBox(width: 8),
                                 SizedBox(
                                   width: 190,

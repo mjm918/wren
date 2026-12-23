@@ -1,0 +1,27 @@
+[package]
+name = "wren-guests"
+version = "0.1.0"
+edition = "2021"
+description = "Guest links for Wren: lets people join one meeting from a browser, after someone in it lets them in."
+license = "MIT"
+publish = false
+
+[dependencies]
+axum = "0.8"
+base64 = "0.22"
+getrandom = "0.4"
+livekit-api = { version = "0.12", default-features = false, features = ["services", "access-token"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_norway = "0.9"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal"] }
+tower-http = { version = "0.7", features = ["fs", "set-header", "limit", "timeout"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }
+
+[profile.release]
+strip = true
+lto = "thin"

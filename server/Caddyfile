@@ -12,6 +12,11 @@
 		reverse_proxy calls:7880
 	}
 
+	# Guest links: the web page people without Wren join a meeting from.
+	handle /meet/* {
+		reverse_proxy guests:8020
+	}
+
 	# Chat server.
 	handle /_matrix/* {
 		reverse_proxy homeserver:8008

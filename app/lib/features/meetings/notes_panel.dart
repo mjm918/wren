@@ -1,17 +1,19 @@
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/surfaces.dart';
 import '../ai/ai_setup.dart';
 import 'call_models.dart';
 import 'call_stage.dart';
+import 'guests_state.dart';
 import 'meetings_state.dart';
 import '../../platform/platform_info.dart' as os;
 
@@ -80,7 +82,7 @@ class _NotesPanelState extends ConsumerState<NotesPanel> {
               padding: const EdgeInsets.only(left: 14, right: 8),
               child: Row(
                 children: [
-                  Icon(LucideIcons.sparkle, size: 16, color: t.accentText),
+                  Icon(WIcons.sparkle, size: 16, color: t.accentText),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text('AI notes', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyStrong),
@@ -93,12 +95,12 @@ class _NotesPanelState extends ConsumerState<NotesPanel> {
                         child: WButton(
                           label: model,
                           height: 24,
-                          trailing: Icon(LucideIcons.chevronsUpDown, size: 11, color: t.t2),
+                          trailing: Icon(WIcons.chevronsUpDown, size: 11, color: t.t2),
                         ),
                       ),
                     ),
                   const SizedBox(width: 4),
-                  WIconButton(icon: LucideIcons.x, label: 'Close AI notes', onTap: widget.onClose),
+                  WIconButton(icon: WIcons.x, label: 'Close AI notes', onTap: widget.onClose),
                 ],
               ),
             ),
@@ -142,7 +144,7 @@ class _NotesPanelState extends ConsumerState<NotesPanel> {
                   ],
                   Row(
                     children: [
-                      Icon(LucideIcons.lock, size: 11, color: t.t2),
+                      Icon(WIcons.lock, size: 11, color: t.t2),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(setup.activeIsLocal ? 'Notes made on $_thisComputer. Nothing leaves it.' : 'Notes are made by the AI service you set up.', style: t.caption.copyWith(height: 1.4)),
@@ -252,7 +254,7 @@ class _Ok extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(LucideIcons.check, size: 14, color: t.ok),
+        Icon(WIcons.check, size: 14, color: t.ok),
         const SizedBox(width: 5),
         Flexible(
           child: Text(
@@ -335,7 +337,7 @@ class _NeedsAi extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(6, 28, 6, 0),
       child: Column(
         children: [
-          const GlyphTile(icon: LucideIcons.sparkle, size: 40),
+          const GlyphTile(icon: WIcons.sparkle, size: 40),
           const SizedBox(height: 12),
           Text('Needs AI set up', textAlign: TextAlign.center, style: t.bodyStrong),
           const SizedBox(height: 4),
@@ -381,10 +383,21 @@ String _talkLabel(Duration d) {
 }
 
 /// Who talked, and for how long, since I joined.
-class _People extends StatelessWidget {
+class _People extends ConsumerStatefulWidget {
   const _People({required this.call, required this.snapshot});
   final ActiveCall call;
   final CallSnapshot snapshot;
+
+  @override
+  ConsumerState<_People> createState() => _PeopleState();
+}
+
+class _PeopleState extends ConsumerState<_People> {
+  /// The guest the user is about to take out.
+  String? _asking;
+
+  ActiveCall get call => widget.call;
+  CallSnapshot get snapshot => widget.snapshot;
 
   @override
   Widget build(BuildContext context) {
@@ -410,39 +423,62 @@ class _People extends StatelessWidget {
                     Padding(
                       key: ValueKey(people[i].id),
                       padding: EdgeInsets.only(top: i == 0 ? 0 : 14),
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Avatar(
-                            name: people[i].name,
-                            color: callFaceColor(isMe: people[i].isMe),
-                            size: 28,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                                  textBaseline: TextBaseline.alphabetic,
+                          Row(
+                            children: [
+                              Avatar(
+                                name: people[i].name,
+                                color: callFaceColor(isMe: people[i].isMe),
+                                size: 28,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Expanded(
-                                      child: Text(
-                                        people[i].isMe ? 'You' : people[i].name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: t.body.copyWith(fontWeight: FontWeight.w500),
-                                      ),
+                                    Row(
+                                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                                      textBaseline: TextBaseline.alphabetic,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            people[i].isMe ? 'You' : (people[i].guest ? '${people[i].name} (guest)' : people[i].name),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: t.body.copyWith(fontWeight: FontWeight.w500),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(_talkLabel(of(people[i])), style: t.caption),
+                                      ],
                                     ),
-                                    const SizedBox(width: 6),
-                                    Text(_talkLabel(of(people[i])), style: t.caption),
+                                    const SizedBox(height: 6),
+                                    _Meter(part: most == Duration.zero ? 0 : of(people[i]).inMilliseconds / most.inMilliseconds),
                                   ],
                                 ),
-                                const SizedBox(height: 6),
-                                _Meter(part: most == Duration.zero ? 0 : of(people[i]).inMilliseconds / most.inMilliseconds),
+                              ),
+                              if (people[i].guest) ...[
+                                const SizedBox(width: 6),
+                                WIconButton(
+                                  icon: WIcons.userMinus,
+                                  label: 'Take ${people[i].name} out of the call',
+                                  active: _asking == people[i].id,
+                                  onTap: () => setState(() => _asking = _asking == people[i].id ? null : people[i].id),
+                                ),
                               ],
-                            ),
+                            ],
                           ),
+                          if (_asking == people[i].id)
+                            _TakeOut(
+                              name: people[i].name,
+                              onNo: () => setState(() => _asking = null),
+                              onYes: () {
+                                setState(() => _asking = null);
+                                unawaited(ref.read(callGuestsProvider.notifier).takeOut(people[i]));
+                              },
+                            ),
                         ],
                       ),
                     ),
@@ -453,6 +489,40 @@ class _People extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+/// Asks once more before a guest is taken out. On its own line under the
+/// person, so the name stays readable.
+class _TakeOut extends StatelessWidget {
+  const _TakeOut({required this.name, required this.onYes, required this.onNo});
+  final String name;
+  final VoidCallback onYes, onNo;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.wt;
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Take $name out of the call?', maxLines: 2, overflow: TextOverflow.ellipsis, style: t.caption),
+          const SizedBox(height: 7),
+          Row(
+            children: [
+              Expanded(
+                child: WButton(label: 'Cancel', expand: true, onTap: onNo),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: WButton(label: 'Take out', danger: true, expand: true, onTap: onYes),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ).rise(2);
   }
 }
 

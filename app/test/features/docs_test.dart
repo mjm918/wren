@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:wren/widgets/icons.dart';
 import 'package:wren/data/record_store.dart';
 import 'package:wren/features/contacts/people.dart';
 import 'package:wren/features/docs/doc_editor.dart';
@@ -645,7 +645,7 @@ void main() {
       addTearDown(mouse.removePointer);
       await mouse.moveTo(tester.getCenter(find.byType(DocTableBlock)));
       await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.descendant(of: find.byType(DocTableBlock), matching: find.byIcon(LucideIcons.ellipsis)));
+      await tester.tap(find.descendant(of: find.byType(DocTableBlock), matching: find.byIcon(WIcons.ellipsis)));
       await _settle(tester);
       await tester.tap(find.text('Add a row'));
       await _settle(tester);

@@ -2,12 +2,12 @@ import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/surfaces.dart';
 import 'comments_panel.dart';
@@ -110,7 +110,7 @@ class _NoDoc extends ConsumerWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const GlyphTile(icon: LucideIcons.fileText, size: 44),
+                        const GlyphTile(icon: WIcons.fileText, size: 44),
                         const SizedBox(height: 14),
                         Text('No docs yet', style: t.title),
                         const SizedBox(height: 4),
@@ -118,7 +118,7 @@ class _NoDoc extends ConsumerWidget {
                         const SizedBox(height: 16),
                         WButton(
                           label: 'New doc',
-                          icon: LucideIcons.squarePen,
+                          icon: WIcons.squarePen,
                           primary: true,
                           height: 30,
                           onTap: () async {

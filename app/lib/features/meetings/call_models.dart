@@ -1,14 +1,19 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'guest_link.dart';
+
 // ---------------------------------------------------------------------------
 // Joining a call
 // ---------------------------------------------------------------------------
 
+/// A key that encrypts a call, and when it was made (milliseconds since 1970).
+typedef CallKey = ({String key, int madeAt});
+
 /// What the team server hands out so this device can enter one call room.
 @immutable
 class CallTicket {
-  const CallTicket({required this.url, required this.token, required this.e2eeKey, this.laterKeys, this.who});
+  const CallTicket({required this.url, required this.token, required this.e2eeKey, this.keyMadeAt = 0, this.laterKeys, this.changeKey, this.who});
 
   /// Address of the call server.
   final String url;
@@ -18,11 +23,15 @@ class CallTicket {
 
   /// Shared secret for media encryption. The call server never sees it.
   final String e2eeKey;
+  final int keyMadeAt;
 
   /// A newer secret, when the room gets one while the call is on. The call
   /// switches to it, so everyone ends up on the same one. Listening also
   /// keeps this device handing the secret to people who join the room later.
-  final Stream<String>? laterKeys;
+  final Stream<CallKey>? laterKeys;
+
+  /// Gives the call a new secret. It comes in through [laterKeys].
+  final Future<void> Function()? changeKey;
 
   /// Who is who in the call: the call server's id of a device, to the id of
   /// the person it belongs to. The call server only hands out codes, so the
@@ -73,16 +82,21 @@ class CallParticipant {
     this.screenSharing = false,
     this.isMe = false,
     this.handRaised = false,
+    this.guest = false,
   });
 
   final String id;
   final String name;
   final bool micOn, cameraOn, speaking, screenSharing, isMe, handRaised;
 
+  /// Not somebody of the team: joined from a browser with a guest link.
+  final bool guest;
+
   CallParticipant copyWith({bool? micOn, bool? cameraOn, bool? speaking, bool? screenSharing, bool? handRaised}) => CallParticipant(
     id: id,
     name: name,
     isMe: isMe,
+    guest: guest,
     micOn: micOn ?? this.micOn,
     cameraOn: cameraOn ?? this.cameraOn,
     speaking: speaking ?? this.speaking,
@@ -100,10 +114,11 @@ class CallParticipant {
       other.speaking == speaking &&
       other.screenSharing == screenSharing &&
       other.isMe == isMe &&
-      other.handRaised == handRaised;
+      other.handRaised == handRaised &&
+      other.guest == guest;
 
   @override
-  int get hashCode => Object.hash(id, name, micOn, cameraOn, speaking, screenSharing, isMe, handRaised);
+  int get hashCode => Object.hash(id, name, micOn, cameraOn, speaking, screenSharing, isMe, handRaised, guest);
 }
 
 /// Everything the screen needs to draw a call at one moment.
@@ -150,6 +165,15 @@ abstract class CallSession {
   Future<void> leave();
 }
 
+/// A call whose key this device knows and can change. Only such a call can
+/// have guests: they need its key, locked with the secret of their link.
+abstract interface class KeyedCall {
+  ValueListenable<CallKey> get key;
+
+  /// Gives the call a new key and hands it to everyone of the team in it.
+  Future<void> changeKey();
+}
+
 // ---------------------------------------------------------------------------
 // The list of meetings
 // ---------------------------------------------------------------------------
@@ -166,11 +190,15 @@ class Meeting {
     this.people = const [],
     this.live = false,
     this.ended = false,
+    this.guests,
   });
 
   final String id;
   final String title;
   final String roomId;
+
+  /// The link for people without Wren. Null until somebody makes it.
+  final GuestLink? guests;
 
   /// What people type to join.
   final String code;
@@ -188,8 +216,18 @@ class Meeting {
 
   CallTarget get target => CallTarget(roomId: roomId, title: title);
 
-  Meeting copyWith({Duration? length, bool? live, bool? ended}) =>
-      Meeting(id: id, title: title, roomId: roomId, code: code, start: start, people: people, length: length ?? this.length, live: live ?? this.live, ended: ended ?? this.ended);
+  Meeting copyWith({Duration? length, bool? live, bool? ended, GuestLink? guests}) => Meeting(
+    guests: guests ?? this.guests,
+    id: id,
+    title: title,
+    roomId: roomId,
+    code: code,
+    start: start,
+    people: people,
+    length: length ?? this.length,
+    live: live ?? this.live,
+    ended: ended ?? this.ended,
+  );
 }
 
 abstract class MeetingsRepository {
@@ -204,6 +242,10 @@ abstract class MeetingsRepository {
 
   /// Called when the last person leaves. [length] is how long it took.
   Future<void> markEnded(String meetingId, Duration length);
+
+  /// Keeps the meeting's guest link, so everyone of the team in the meeting
+  /// has the same one and can let people in.
+  Future<void> setGuests(String meetingId, GuestLink link);
 
   /// Drops a meeting that was made but never started.
   Future<void> remove(String meetingId);

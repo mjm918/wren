@@ -155,4 +155,5 @@ echo
 echo "Chat server   http://localhost:8009"
 echo "Sign-in       http://localhost:8080/auth/v1/   (admin: see $L/secrets.env)"
 echo "Calls         ws://localhost:7880"
+echo "Guest links   http://localhost:8020/meet/"
 echo "Test mailbox  http://localhost:1080"

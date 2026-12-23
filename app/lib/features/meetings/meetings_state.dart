@@ -77,6 +77,10 @@ class ActiveCall {
 class ActiveCallController extends Notifier<ActiveCall?> {
   final _talk = ValueNotifier<Map<String, Duration>>(const {});
   CallSession? _session;
+
+  /// Tells guests that the meeting is over. Set by the guest part while the
+  /// call has a guest link; it knows this controller, not the other way round.
+  Future<void> Function()? endForGuests;
   Set<String> _speaking = const {};
   DateTime? _since;
 
@@ -166,21 +170,26 @@ class ActiveCallController extends Notifier<ActiveCall?> {
     if (call == null || session == null) return;
     final snap = session.state.value;
     final meeting = call.meeting;
+    final last = meeting != null && snap.others.every((p) => p.guest);
+    // Asked now: once the call is gone, so is what it needs.
+    final guests = last ? endForGuests?.call() : null;
     session.state.removeListener(_changed);
     _session = null;
     _count?.cancel();
     _count = null;
     state = null;
-    // When I was the last one in, the meeting is over. This is written down
-    // first: hanging up can take a moment, and the app may be closed by then.
+    // When I was the last one of the team in, the meeting is over, also for
+    // guests who are still there. This is written down first: hanging up can
+    // take a moment, and the app may be closed by then.
     Future<void>? over;
-    if (meeting != null && snap.others.isEmpty) {
+    if (last) {
       over = ref.read(meetingsRepositoryProvider).markEnded(meeting.id, _now().difference(snap.startedAt)).catchError((Object _) {});
     }
     try {
       await session.leave();
     } finally {
       await over;
+      await guests;
     }
   }
 }

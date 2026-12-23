@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/controls.dart';
+import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../calendar/kit/bits.dart';
@@ -57,9 +57,9 @@ class _ListsColumnState extends ConsumerState<ListsColumn> {
       anchor: at & Size.zero,
       width: 180,
       items: const [
-        PopItem(label: 'Rename', value: 'rename', icon: LucideIcons.pencil),
+        PopItem(label: 'Rename', value: 'rename', icon: WIcons.pencil),
         PopDivider(),
-        PopItem(label: 'Delete list', value: 'delete', icon: LucideIcons.trash2, danger: true),
+        PopItem(label: 'Delete list', value: 'delete', icon: WIcons.trash, danger: true),
       ],
     );
     if (!mounted) return;
@@ -99,8 +99,8 @@ class _ListsColumnState extends ConsumerState<ListsColumn> {
                   Expanded(
                     child: Text('Tasks', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.title),
                   ),
-                  WIconButton(icon: LucideIcons.search, label: 'Search tasks', active: searching, onTap: () => searching ? _closeSearch() : ref.set(taskSearchOpenProvider, true)),
-                  WIconButton(icon: LucideIcons.plus, label: 'New list', onTap: () => setState(() => _adding = true)),
+                  WIconButton(icon: WIcons.search, label: 'Search tasks', active: searching, onTap: () => searching ? _closeSearch() : ref.set(taskSearchOpenProvider, true)),
+                  WIconButton(icon: WIcons.plus, label: 'New list', onTap: () => setState(() => _adding = true)),
                 ],
               ),
             ),
@@ -121,12 +121,12 @@ class _ListsColumnState extends ConsumerState<ListsColumn> {
                     radius: 9,
                     hint: 'Search tasks',
                     padding: const EdgeInsets.only(left: 8, right: 2),
-                    leading: Icon(LucideIcons.search, size: 14, color: t.t2),
+                    leading: Icon(WIcons.search, size: 14, color: t.t2),
                     onChanged: (v) => ref.set(taskSearchProvider, v),
                     trailing: [
                       if (query.isNotEmpty)
                         WIconButton(
-                          icon: LucideIcons.x,
+                          icon: WIcons.x,
                           label: 'Clear search',
                           size: 22,
                           iconSize: 13,
@@ -145,17 +145,17 @@ class _ListsColumnState extends ConsumerState<ListsColumn> {
             children: [
               Row(
                 children: [
-                  Expanded(child: _card(SmartKind.today, LucideIcons.calendar, t.accent, counts, view).rise(1)),
+                  Expanded(child: _card(SmartKind.today, WIcons.calendar, t.accent, counts, view).rise(1)),
                   const SizedBox(width: 8),
-                  Expanded(child: _card(SmartKind.planned, LucideIcons.clock, const Color(0xFFDC4A3F), counts, view).rise(2)),
+                  Expanded(child: _card(SmartKind.planned, WIcons.clock, const Color(0xFFDC4A3F), counts, view).rise(2)),
                 ],
               ),
               const SizedBox(height: 8),
               Row(
                 children: [
-                  Expanded(child: _card(SmartKind.mine, LucideIcons.userRound, const Color(0xFFD9820F), counts, view).rise(3)),
+                  Expanded(child: _card(SmartKind.mine, WIcons.user, const Color(0xFFD9820F), counts, view).rise(3)),
                   const SizedBox(width: 8),
-                  Expanded(child: _card(SmartKind.done, LucideIcons.check, const Color(0xFF77777D), counts, view).rise(4)),
+                  Expanded(child: _card(SmartKind.done, WIcons.check, const Color(0xFF77777D), counts, view).rise(4)),
                 ],
               ),
             ],
@@ -213,7 +213,7 @@ class _ListsColumnState extends ConsumerState<ListsColumn> {
               decoration: BoxDecoration(color: s.hovered ? t.f1 : Colors.transparent, borderRadius: BorderRadius.circular(8)),
               child: Row(
                 children: [
-                  Icon(LucideIcons.plus, size: 16, color: t.t2),
+                  Icon(WIcons.plus, size: 16, color: t.t2),
                   const SizedBox(width: 9),
                   Expanded(
                     child: Text(
