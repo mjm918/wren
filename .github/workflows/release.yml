@@ -73,6 +73,35 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "title=$title" >> "$GITHUB_OUTPUT"
 
+      # A wrong password would otherwise only show after the long Mac build.
+      # Nothing is built on this computer.
+      - name: Check the Mac signing secrets
+        env:
+          CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
+        run: |
+          stop() { echo "::error::$1"; exit 1; }
+          if [[ -z "$CERTIFICATE" && "$GITHUB_REPOSITORY" != mjm918/wren ]]; then exit 0; fi
+          for name in CERTIFICATE CERTIFICATE_PASSWORD NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER; do
+            [[ -n "${!name//[[:space:]]/}" ]] || stop "$name is not set. macOS would warn everyone who opens Wren, and installed copies could not update to it."
+          done
+          # A secret pasted with Enter or a space around it keeps them.
+          PW="$(printf '%s' "$CERTIFICATE_PASSWORD" | sed -e 's/[[:space:]]*$//')"
+          export PW
+          p12="$RUNNER_TEMP/check.p12"
+          trap 'rm -f "$p12"' EXIT
+          (umask 077; printf '%s' "$CERTIFICATE" | base64 --decode > "$p12") || stop "MACOS_CERTIFICATE is not base64."
+          read_cert() { openssl pkcs12 "$@" -in "$p12" -passin env:PW -nokeys -clcerts 2>/dev/null; }
+          cert="$(read_cert || read_cert -legacy)" || stop "MACOS_CERTIFICATE does not open with MACOS_CERTIFICATE_PASSWORD."
+          openssl x509 -noout -subject <<<"$cert" | grep -q "Developer ID Application" || stop "MACOS_CERTIFICATE holds no Developer ID Application certificate."
+          openssl x509 -noout -checkend 604800 <<<"$cert" > /dev/null || stop "The certificate in MACOS_CERTIFICATE has run out, or does within a week."
+          grep -Eqi '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' <<<"$(tr -d '[:space:]' <<<"$NOTARY_ISSUER")" || stop "APPLE_NOTARY_ISSUER is not an Issuer ID (it looks like 69a6de8e-xxxx-xxxx-xxxx-xxxxxxxxxxxx)."
+          openssl pkey -noout <<<"$NOTARY_KEY" 2>/dev/null || stop "APPLE_NOTARY_KEY is not a .p8 key."
+          echo "The certificate opens and the notary key reads. Good until $(openssl x509 -noout -enddate <<<"$cert" | cut -d= -f2)."
+
       - name: Open the draft
         env:
           TAG: ${{ steps.version.outputs.tag }}
@@ -127,15 +156,6 @@ jobs:
       #
       # The build runs code from many packages. So it runs first, and the keys
       # come onto this computer only after it, for the signing alone.
-      - name: Check that the signing secrets are set
-        env:
-          SIGNED: ${{ secrets.MACOS_CERTIFICATE != '' && secrets.MACOS_CERTIFICATE_PASSWORD != '' && secrets.APPLE_NOTARY_KEY != '' && secrets.APPLE_NOTARY_KEY_ID != '' && secrets.APPLE_NOTARY_ISSUER != '' }}
-        run: |
-          if [[ "$SIGNED" != true && "$GITHUB_REPOSITORY" == mjm918/wren ]]; then
-            echo "::error::Not all five signing secrets are set. macOS would warn everyone who opens Wren, and installed copies could not update to it."
-            exit 1
-          fi
-
       - name: Build
         working-directory: app
         run: flutter build macos --release --build-name="$VERSION" --build-number="$BUILD_NUMBER"
