@@ -10,12 +10,16 @@ cd "$(dirname "$0")"
 
 DOMAIN="${1:-}"
 ADMIN_EMAIL="${2:-}"
+if [ -f config/secrets.env ]; then
+  echo "config/ already exists. It was not changed. Delete config/ only if you want to start over (this breaks a running server)."
+  # Safe to do again. It also turns the nightly backup on for a server that
+  # was set up before there was one, and asks once where the backups go.
+  if [ -t 0 ]; then ./backup.sh choose --first || true; fi
+  ./backup.sh schedule
+  exit 0
+fi
 if [ -z "$DOMAIN" ] || [ -z "$ADMIN_EMAIL" ]; then
   echo "usage: $0 <team address, like team.example.com> <your email>"
-  exit 1
-fi
-if [ -f config/secrets.env ]; then
-  echo "config/ already exists. Nothing changed. Delete config/ only if you want to start over (this breaks a running server)."
   exit 1
 fi
 
@@ -70,6 +74,8 @@ rp_name = 'Wren'
 
 [email]
 rauthy_admin_email = '$ADMIN_EMAIL'
+# The first word in the subject of every email.
+sub_prefix = 'Wren'
 # To send invites and password resets, fill in your mail server here
 # and restart: docker compose restart signin
 #smtp_url = 'smtp.example.com'
@@ -162,6 +168,17 @@ TOML
 chmod 600 config/rauthy.toml config/tuwunel.toml config/livekit.yaml config/bootstrap/clients.json
 chmod 644 config/rauthy.toml config/bootstrap/clients.json
 
+# Asks where the backups should go. This server, unless you pick another
+# place. With nobody at the keyboard it does not ask.
+if [ -t 0 ]; then
+  ./backup.sh choose --first || echo "The backups go to this server for now. Pick another place later: ./backup.sh choose"
+else
+  echo "The backups go to this server (/var/backups/wren). Pick another place any time: ./backup.sh choose"
+fi
+# Makes the backup password, shows it once, and turns on the nightly backup.
+./backup.sh schedule || echo "The nightly backup could not be turned on. Try later: ./backup.sh schedule"
+
 echo "Done. Now start it:   docker compose up -d"
 echo "Then open https://$DOMAIN/auth/v1/ and sign in as $ADMIN_EMAIL."
 echo "The first password is in config/secrets.env. Add a passkey, then add your team."
+echo "About backups, and how to send them off this computer: README.md, \"Back up and restore\"."

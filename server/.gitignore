@@ -1,3 +1,6 @@
 .local/
 .env
 config/
+# Made by restore.sh. They hold the server's passwords.
+*.before-restore-*
+.restore-*/
