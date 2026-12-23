@@ -319,7 +319,7 @@ async fn load_history_from_server(room: &Room) -> Result<Vec<TimelineEvent>> {
 
 /// Ask the key backup for all keys of this room (does nothing useful when
 /// the backup is not connected on this device).
-async fn fetch_room_keys(room: &Room) {
+pub(crate) async fn fetch_room_keys(room: &Room) {
     let backups = room.client().encryption().backups();
     if !backups.are_enabled().await {
         return;
@@ -329,7 +329,7 @@ async fn fetch_room_keys(room: &Room) {
     }
 }
 
-async fn decrypt_again(room: &Room, event: &TimelineEvent) -> Option<TimelineEvent> {
+pub(crate) async fn decrypt_again(room: &Room, event: &TimelineEvent) -> Option<TimelineEvent> {
     let raw = event
         .raw()
         .cast_ref_unchecked::<OriginalSyncRoomEncryptedEvent>();

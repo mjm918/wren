@@ -12,8 +12,8 @@ import '../features/calendar/kit/people.dart' as kit;
 import '../features/contacts/contacts_state.dart';
 import '../features/contacts/people.dart';
 import '../features/docs/docs_state.dart';
-import '../features/email/mail_state.dart';
 import '../features/meetings/call_models.dart';
+import '../features/meetings/meeting_plans.dart';
 import '../features/meetings/meetings_state.dart';
 import '../features/messenger/chat_media.dart';
 import '../features/tasks/models.dart';
@@ -23,6 +23,7 @@ import '../state/clock.dart';
 import 'ai_links.dart';
 import 'contacts_ask.dart';
 import 'doc_voice.dart';
+import 'meeting_links.dart';
 import 'places.dart';
 
 /// Connects the parts of the app to each other.
@@ -62,11 +63,33 @@ List<Override> appLinks() => [
 
       // -- Calendar ---------------------------------------------------------
       calendarJoinCallProvider.overrideWith(
-        (ref) => (event) => go(joinCall(ref, () async {
-              final meeting = await meetingNamed(ref.read(meetingsRepositoryProvider), event.title);
-              return (meeting.target, meeting);
-            })),
+        (ref) => (event) {
+              final code = event.meeting;
+              go(joinCall(
+                ref,
+                same: (now) async {
+                  if (code == null) return now.meeting?.title == event.title;
+                  if (now.meeting?.code == code) return true;
+                  if (now.meeting?.title != event.title) return false;
+                  // Its own meeting is over: then the name decides, as below.
+                  final own = await meetingWithCode(ref.read(meetingsRepositoryProvider), code);
+                  return own == null || own.ended;
+                },
+                () async {
+                  final repo = ref.read(meetingsRepositoryProvider);
+                  // An event that was made by planning a meeting goes to exactly
+                  // that meeting. Any other one goes by its name.
+                  final meeting = (code == null ? null : await repo.findByCode(code)) ?? await meetingNamed(repo, event.title);
+                  return (meeting.target, meeting);
+                },
+              ));
+            },
       ),
+      // A planned meeting and its calendar entry follow each other. See
+      // meeting_links.dart.
+      calendarMeetingChangedProvider.overrideWith((ref) => (event) => meetingFollowsEvent(ref, event).catchError((Object _) {})),
+      calendarMeetingDeletedProvider.overrideWith((ref) => (event) => cancelMeetingOfEvent(ref, event).catchError((Object _) {})),
+      calendarCopyInvitationProvider.overrideWith((ref) => (event) => copyInvitationOfEvent(ref, event).catchError((Object _) => false)),
       calendarMessageProvider.overrideWith(
         (ref) => (event) => go(openChatWith(ref, event.people, name: event.title)),
       ),
@@ -96,7 +119,8 @@ List<Override> appLinks() => [
       ),
       contactsCallProvider.overrideWith((ref) => (person) => _call(ref, person, camera: false)),
       contactsVideoProvider.overrideWith((ref) => (person) => _call(ref, person, camera: true)),
-      contactsMailProvider.overrideWith((ref) => (person) => writeMailTo(ref, person.email)),
+      // Email is not a part of Wren: the computer's own mail app opens.
+      contactsMailProvider.overrideWith((ref) => (person) => go(writeMailTo(person.email))),
       contactsMessageManyProvider.overrideWith(
         (ref) => (people, group) {
               final team = [for (final p in people) if (!p.isGuest) p];
@@ -113,6 +137,7 @@ List<Override> appLinks() => [
         (ref) => (chat, {required camera}) => go(joinCall(
               ref,
               camera: camera,
+              same: (now) => now.target.roomId == chat.id,
               () async => (CallTarget(roomId: chat.id, title: chat.name), null),
               tellChat: chat.id,
             )),
@@ -124,6 +149,8 @@ List<Override> appLinks() => [
       ),
 
       // -- Meetings ---------------------------------------------------------
+      meetingCalendarProvider.overrideWith((ref) => CalendarForMeetings(ref.watch(calendarRepositoryProvider))),
+      meetingCalendarsProvider.overrideWith(calendarsForMeetings),
       callAddTaskProvider.overrideWith((ref) => (item) => _addCallTask(ref, item)),
       callShareNotesProvider.overrideWith((ref) {
         final call = ref.watch(activeCallProvider);
@@ -138,45 +165,23 @@ List<Override> appLinks() => [
         return CallShareNotes(chatName: chat.name, send: (notes) => repo.sendText(chat.id, notesMessage(call.target.title, notes)));
       }),
 
-      // -- Email ------------------------------------------------------------
-      mailAiProvider.overrideWith((ref) {
-        final ai = ref.watch(aiServiceProvider);
-        return ai == null ? null : LinkMailAi(ai);
-      }),
-      mailMakeTaskProvider.overrideWith(
-        (ref) => (title, note) {
-              final repo = ref.read(tasksRepositoryProvider);
-              final open = ref.read(tasksViewProvider)?.listId;
-              go(() async {
-                final task = await repo.addTask(listId: await listForNewTasks(repo, open), title: title);
-                if (task != null && note.trim().isNotEmpty) await repo.setNotes(task, note);
-              }());
-            },
-      ),
-      mailReadAloudProvider.overrideWith((ref) {
-        final speaker = ref.watch(speakerProvider);
-        return speaker == null ? null : (text) => go(speaker.say(text));
-      }),
-
       // -- Left out on purpose ----------------------------------------------
       // These stay null. Each needs something that is not in the app yet:
-      // - tasksAskAiProvider, mailAskAiProvider: an "Ask AI" panel in Tasks
-      //   and in Email to show the question and the answer.
+      // - tasksAskAiProvider: an "Ask AI" panel in Tasks to show the question
+      //   and the answer.
       // - tasksShareListProvider, shareDocHookProvider: a sheet to pick who
       //   to share with.
       // - contactsInviteProvider: the address of the sign-in server's invite
       //   page.
-      // - callAiProvider: what is said in a call as text. A call gives no
-      //   sound to read, and the voice key can only hear one recording.
       // - contactsVerifyDeviceProvider: not part of this file.
     ];
 
 /// Starts a call in the chat with this person and shows it in Meetings.
 void _call(Ref ref, Person person, {required bool camera}) {
   if (person.isGuest) return;
-  go(joinCall(ref, camera: camera, () async {
-    final chatId = await ref.read(chatRepositoryProvider).startChat(person.id);
-    return (CallTarget(roomId: chatId, title: person.name), null);
+  Future<String> chat() => ref.read(chatRepositoryProvider).startChat(person.id);
+  go(joinCall(ref, camera: camera, same: (now) async => now.target.roomId == await chat(), () async {
+    return (CallTarget(roomId: await chat(), title: person.name), null);
   }));
 }
 

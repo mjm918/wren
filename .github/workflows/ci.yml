@@ -2,9 +2,10 @@ name: CI
 
 # On every change:
 #   - check and test the Flutter app,
-#   - test the Rust crates (the chat core against a real Tuwunel server, the
-#     mail engine against a real GreenMail server, both in containers),
+#   - test the Rust crates (the chat core and its search against a real
+#     Tuwunel server in a container),
 #   - test the guest link service and its web page,
+#   - back up a test server, destroy it and restore it,
 #   - build the whole app on Linux, Windows and macOS.
 
 on:
@@ -103,23 +104,10 @@ jobs:
           WREN_TEST_REG_TOKEN: wren-dev-token
         run: cargo test --locked -- --skip t15_call_tickets_on_the_full_stack
 
-  ai-mail:
-    name: Rust AI and mail (wren-ai, wren-mail)
+  ai:
+    name: Rust AI (wren-ai)
     runs-on: ubuntu-22.04
     timeout-minutes: 45
-    services:
-      # A real mail server with made-up accounts, as in crates/wren-mail/README.md.
-      mail:
-        image: greenmail/standalone:2.1.17
-        ports:
-          - 3025:3025
-          - 3143:3143
-          - 3465:3465
-          - 3993:3993
-        env:
-          GREENMAIL_OPTS: >-
-            -Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0
-            -Dgreenmail.users=aina:pw-aina@example.test,ben:pw-ben@example.test,cleo:pw-cleo@example.test,dan:pw-dan@example.test,eli:pw-eli@example.test,fay:pw-fay@example.test,gus:pw-gus@example.test,hana:pw-hana@example.test,ivo:pw-ivo@example.test,juno:pw-juno@example.test,kai:pw-kai@example.test,lena:pw-lena@example.test
     steps:
       - uses: actions/checkout@v7
 
@@ -127,26 +115,11 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: |
-            crates/wren-ai
-            crates/wren-mail
+          workspaces: crates/wren-ai
 
       # The tests that talk to real AI services skip themselves without keys.
       - name: Test wren-ai
         working-directory: crates/wren-ai
-        run: cargo test --locked
-
-      - name: Wait for the mail server
-        run: |
-          for _ in $(seq 60); do
-            (exec 3<>/dev/tcp/127.0.0.1/3143) 2>/dev/null && exit 0
-            sleep 2
-          done
-          echo "::error::The GreenMail test server did not start."
-          exit 1
-
-      - name: Test wren-mail
-        working-directory: crates/wren-mail
         run: cargo test --locked
 
   vault-docs:
@@ -172,6 +145,34 @@ jobs:
 
       - name: Test wren-docs
         working-directory: crates/wren-docs
+        run: cargo test --locked
+
+      # Mouse and keys for remote control. Linux has none; this tests what
+      # all systems share.
+      - name: Test wren-hands
+        working-directory: crates/wren-hands
+        run: cargo test --locked
+
+  index:
+    name: Rust search index (wren-index)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/wren-index
+
+      # The index file is locked with SQLCipher, which builds its crypto
+      # (OpenSSL) from source here: Perl, make and a C compiler are on the
+      # runner. The three tests that need the 479 MB language model are
+      # marked ignore; the download is tested against a server the tests
+      # start themselves.
+      - name: Test wren-index
+        working-directory: crates/wren-index
         run: cargo test --locked
 
   guests:
@@ -205,6 +206,30 @@ jobs:
       - name: Test the service
         working-directory: server/guests
         run: cargo test --locked
+
+  backup:
+    name: Server backup and restore (server/backup.sh, restore.sh)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+
+      # One fixed version of the checker, the one the scripts were written
+      # against, so a newer runner does not change the answer.
+      - name: Check the shell scripts
+        run: |
+          docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:v0.11.0 \
+            -x backup.sh restore.sh test-backup.sh setup.sh backup-lib.sh
+
+      # Starts a small test server in Docker, puts data in it, backs it up,
+      # destroys it, restores it from the backup and the password alone, and
+      # compares every file. Also over ssh to a second "computer". The
+      # runner has systemd, so the nightly timer is turned on and run too.
+      - name: Back up, destroy, restore
+        run: ./test-backup.sh
 
   build:
     name: Build the app (${{ matrix.name }})
@@ -250,11 +275,25 @@ jobs:
           workspaces: app/rust
           key: ${{ matrix.target }}
 
+      # The search index (SQLCipher) builds OpenSSL's crypto from source.
+      # On Windows that needs Strawberry Perl: a step that runs in bash
+      # finds Git's own Perl first, and OpenSSL's build does not work with
+      # that one. NASM makes its AES several times faster.
+      - name: Point the OpenSSL build at Strawberry Perl (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: echo "OPENSSL_SRC_PERL=C:/Strawberry/perl/bin/perl.exe" >> "$GITHUB_ENV"
+
+      - name: Install NASM (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/setup-nasm@v1
+
       - name: Build
         working-directory: app
         shell: bash
         env:
-          # Windows: build the crypto library without the NASM assembler.
+          # Windows: the chat library's crypto (aws-lc) uses its ready-made
+          # assembler output, with or without NASM on the runner.
           AWS_LC_SYS_PREBUILT_NASM: "1"
         run: |
           flutter pub get --enforce-lockfile

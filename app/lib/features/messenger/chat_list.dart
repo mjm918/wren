@@ -8,7 +8,6 @@ import '../../theme/tokens.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/controls.dart';
 import '../../widgets/icons.dart';
-import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
 
@@ -73,7 +72,7 @@ class ChatList extends ConsumerWidget {
                     chat: chats[i],
                     selected: chats[i].id == selected,
                     onTap: () => ref.set(selectedChatProvider, chats[i].id),
-                  ).rise(i),
+                  ),
                 ),
         ),
       ],
@@ -119,7 +118,7 @@ class ChatRow extends StatelessWidget {
                     width: 8,
                     height: 8,
                     decoration: BoxDecoration(color: t.accent, shape: BoxShape.circle),
-                  ).pop(delayMs: 200, origin: Alignment.center),
+                  ),
                 ),
               Row(
                 children: [

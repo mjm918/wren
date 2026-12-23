@@ -99,16 +99,19 @@ void main() {
     final roomName = session.room.name;
     expect(roomName, isNotEmpty);
 
-    step('guest 2. Invite, Copy guest link.');
+    step('guest 2. Invite, Copy invitation.');
     await tester.tap(find.text('Invite'));
     await settle(tester, 500);
-    await tester.tap(find.widgetWithText(WButton, 'Copy guest link'));
-    await wait(() => copied != null, 'the link to be copied (${app.read(callGuestsProvider).problem})');
+    await tester.tap(find.widgetWithText(WButton, 'Copy invitation'));
+    await wait(() => copied != null, 'the invitation to be copied (${app.read(callGuestsProvider).problem})');
     await settle(tester, 600);
     expect(app.read(callGuestsProvider).link?.on, isTrue, reason: 'the link is kept with the meeting');
     await tester.tapAt(const Offset(500, 600)); // closes the menu
     await settle(tester, 300);
-    file.writeAsStringSync(copied!);
+    // The invitation is a whole message. The guests' browsers get only its link.
+    final link = RegExp(r'https?://\S+').firstMatch(copied!)?.group(0);
+    expect(link, isNotNull, reason: 'the invitation has the guest link in it');
+    file.writeAsStringSync(link!);
 
     step('guest 3. Sam and Ann ask. The app shows it, and lets them in.');
     for (final name in ['Sam Lee', 'Ann Berg']) {
@@ -163,7 +166,7 @@ void main() {
 
     step('guest 8. Aina leaves. Nobody of the team is left, so it ends for Ann too.');
     await wait(() => !(person('Ann Berg')?.handRaised ?? true), 'Ann to say that all is well with the new key', seconds: 45);
-    await tester.tap(find.text('Leave'));
+    await leaveCall(tester);
     await settle(tester, 1500);
     expect(app.read<ActiveCall?>(activeCallProvider), isNull);
     await waitFor(tester, find.text('Call again'), why: 'the meeting to be marked as over');
@@ -181,7 +184,7 @@ void main() {
     await tester.tap(find.text('Let in').first);
     await wait(() => second.state.value.others.any((p) => p.name == 'Sam Lee' && p.cameraOn), 'Sam to be in the second call');
     await settle(tester, 1500);
-    await tester.tap(find.text('Leave'));
+    await leaveCall(tester);
     await settle(tester, 2500);
     await tester.pumpWidget(const SizedBox());
     await settle(tester, 300);

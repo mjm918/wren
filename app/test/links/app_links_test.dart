@@ -11,10 +11,9 @@ import 'package:wren/features/contacts/contact_models.dart';
 import 'package:wren/features/contacts/contacts_state.dart';
 import 'package:wren/features/contacts/people.dart';
 import 'package:wren/features/docs/docs_state.dart';
-import 'package:wren/features/email/mail_models.dart';
-import 'package:wren/features/email/mail_state.dart';
 import 'package:wren/features/meetings/call_models.dart';
 import 'package:wren/features/meetings/demo_call.dart';
+import 'package:wren/features/meetings/leave_call.dart';
 import 'package:wren/features/meetings/meetings_state.dart';
 import 'package:wren/features/tasks/models.dart';
 import 'package:wren/features/tasks/tasks_logic.dart';
@@ -80,8 +79,6 @@ void main() {
       expect(c.read(contactsAiProvider), isNull);
       expect(c.read(aiTaskSinkProvider), isNull);
       expect(c.read(callAiProvider), isNull);
-      expect(c.read(mailAiProvider), isNull);
-      expect(c.read(mailReadAloudProvider), isNull);
 
       // "Set up AI" in Contacts is there for exactly this case.
       c.read(contactsSetUpAiProvider)!();
@@ -96,7 +93,6 @@ void main() {
       expect(c.read(contactsInviteProvider), isNull);
       expect(c.read(contactsVerifyDeviceProvider), isNull);
       expect(c.read(callAiProvider), isNull);
-      expect(c.read(mailAskAiProvider), isNull);
     });
 
     test('the AI hooks follow the model: on when one is set up, new when it changes, off when it goes', () {
@@ -110,7 +106,6 @@ void main() {
       expect(c.read(calendarPrepareProvider), isNotNull);
       expect(c.read(contactsAiProvider)!.model, 'One');
       expect(c.read(aiTaskSinkProvider), isNotNull);
-      expect(c.read(mailAiProvider), isNotNull);
 
       c.read(picked.notifier).set(ScriptAi(modelName: 'Two'));
       expect(c.read(docAiProvider)!.modelLabel, startsWith('Two, on this '));
@@ -454,12 +449,61 @@ void main() {
       expect(c.read(sectionProvider), Section.meetings);
     });
 
-    test('Mail opens Email with a new mail to that person', () {
-      final c = box();
+    test('a second call asks before it takes the place of the first', () async {
+      final asked = <String>[];
+      var yes = false;
+      final c = box(more: [
+        askToSwitchCallProvider.overrideWithValue((now) async {
+          asked.add(now.target.roomId);
+          return yes;
+        }),
+      ]);
+      c.read(contactsCallProvider)!(person('mei'));
+      await until(() => c.read(activeCallProvider) != null, 'the first call');
+      final first = c.read(activeCallProvider)!.session;
+
+      // The same one again: it is only shown.
       go(c, Section.contacts);
-      c.read(contactsMailProvider)!(person('mei'));
-      expect(c.read(mailComposeProvider)!.to, 'mei@northstudio.example');
-      expect(c.read(sectionProvider), Section.email);
+      c.read(contactsCallProvider)!(person('mei'));
+      await until(() => c.read(sectionProvider) == Section.meetings, 'the call to show');
+      expect(asked, isEmpty);
+      expect(c.read(activeCallProvider)!.session, same(first));
+
+      // Another one, and I say no: everything stays as it is.
+      go(c, Section.contacts);
+      c.read(contactsCallProvider)!(person('daniel'));
+      await until(() => asked.isNotEmpty, 'the question');
+      await pause();
+      expect(asked, ['mei']);
+      expect(c.read(activeCallProvider)!.session, same(first));
+      expect(c.read(sectionProvider), Section.contacts);
+
+      yes = true;
+      c.read(contactsCallProvider)!(person('daniel'));
+      await until(() => c.read(activeCallProvider)?.target.roomId == 'daniel', 'the second call');
+      expect(c.read(sectionProvider), Section.meetings);
+    });
+
+    test('Mail starts an email to that person in the computer\'s own mail app', () async {
+      expect(box().read(contactsMailProvider), isNotNull);
+
+      final opened = <Uri>[];
+      Future<bool> open(Uri link) async {
+        opened.add(link);
+        return true;
+      }
+
+      await writeMailTo(' ${person('mei').email} ', open: open);
+      expect(opened.single.toString(), 'mailto:mei@northstudio.example');
+
+      // No address: nothing opens.
+      await writeMailTo('  ', open: open);
+      expect(opened, hasLength(1));
+
+      // Nothing in an address can add a subject or more people.
+      await writeMailTo('x@y.example?subject=Hi&bcc=z@y.example', open: open);
+      expect(opened.last.hasQuery, isFalse);
+      expect(opened.last.toString(), startsWith('mailto:x@y.example%3F'));
     });
 
     test('Message on a group opens its channel, and people picked by AI get a channel with their names', () async {
@@ -636,72 +680,6 @@ void main() {
       c.read(contactsCallProvider)!(person('mei'));
       await until(() => c.read(activeCallProvider) != null, 'the call');
       expect(c.read(callShareNotesProvider)!.chatName, 'Mei Tanaka');
-    });
-  });
-
-  group('Email', () {
-    Future<List<MailMessage>> priceListMails(ProviderContainer c) async {
-      final repo = c.read(mailRepositoryProvider);
-      final account = (await repo.watchAccounts().first).first;
-      return repo.loadThread(account.id, 'inbox', 't1');
-    }
-
-    test('a model on this computer sums up a mail, with no marks in the text', () async {
-      final ai = ScriptAi(summary: '- Lena sent the **new** price list.\n- She needs the yearly price by Wednesday. [1]');
-      final c = box(more: [aiServiceProvider.overrideWithValue(ai)]);
-      final mails = await priceListMails(c);
-
-      final pieces = await c.read(mailAiProvider)!.summarize(mails).toList();
-      expect(pieces.join(), 'Lena sent the new price list.\nShe needs the yearly price by Wednesday.');
-      expect(pieces.length, greaterThan(3), reason: 'it comes in bit by bit');
-      final line = ai.summed.single.single;
-      expect(line.who, 'Lena Fischer');
-      expect(line.when, '2026-12-07 10:12');
-      expect(line.text, startsWith('Subject: Price list for the launch\nHi Aina, here is the new price list'));
-    });
-
-    test('a model on the internet sums up too, once the screen was told to ask it', () async {
-      // The Email screen shows a "Sum up" button first for such a model
-      // (see test/features/email_test.dart); this is what the button calls.
-      final ai = ScriptAi(local: false);
-      final c = box(more: [aiServiceProvider.overrideWithValue(ai)]);
-      final mails = await priceListMails(c);
-
-      expect(await c.read(mailAiProvider)!.summarize(mails).toList(), isNotEmpty);
-      expect(ai.summed, hasLength(1));
-    });
-
-    test('a draft answer is written when the person picks a tone, on any model', () async {
-      final ai = ScriptAi(answer: 'Hi Lena,\n\nThe yearly price is fine [1]. Please print.\n\nAina', local: false);
-      final c = box(more: [aiServiceProvider.overrideWithValue(ai)]);
-      final mails = await priceListMails(c);
-
-      final draft = await c.read(mailAiProvider)!.draftReply(mails, 'Friendly').join();
-      expect(draft, 'Hi Lena,\n\nThe yearly price is fine. Please print.\n\nAina');
-      expect(ai.asked.single.question, contains('Tone: Friendly'));
-      expect(ai.asked.single.about, 'Price list for the launch');
-      expect(ai.asked.single.lines.single.text, contains('Can you confirm it by Wednesday?'));
-    });
-
-    test('Make a task puts the mail into Tasks with the summary as its notes', () async {
-      final c = box();
-      c.read(mailMakeTaskProvider)!('Price list for the launch', 'Lena sent the new price list.\nShe needs the yearly price by Wednesday.');
-      Task? made;
-      for (var i = 0; i < 200 && made?.notes.isEmpty != false; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 5));
-        made = (await allTasks(c)).where((t) => t.title == 'Price list for the launch').firstOrNull;
-      }
-      expect(made!.notes, 'Lena sent the new price list.\nShe needs the yearly price by Wednesday.');
-      expect(made.listId, 'launch');
-      expect(made.source, isNull);
-    });
-
-    test('Listen reads the summary out loud', () async {
-      final speaker = TestSpeaker();
-      final c = box(more: [speakerProvider.overrideWithValue(speaker)]);
-      c.read(mailReadAloudProvider)!('Lena sent the new price list.');
-      await until(() => speaker.said.isNotEmpty, 'the voice');
-      expect(speaker.said.single, 'Lena sent the new price list.');
     });
   });
 }

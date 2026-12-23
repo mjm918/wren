@@ -165,7 +165,7 @@ class _NotSetUp extends StatelessWidget {
               WButton(label: 'Set up AI', onTap: onSetUp),
             ],
           ],
-        ).rise(2),
+        ),
       ),
     );
   }
@@ -218,7 +218,7 @@ class _Answer extends ConsumerWidget {
             const SizedBox(height: 12),
             Align(
               alignment: Alignment.centerRight,
-              child: Bubble(mine: true, child: Text(ai.question!)).pop(delayMs: 250, origin: Alignment.bottomRight),
+              child: Bubble(mine: true, child: Text(ai.question!)).pop(origin: Alignment.bottomRight),
             ),
           ],
           if (ai.thinking) ...[
@@ -227,7 +227,7 @@ class _Answer extends ConsumerWidget {
           ],
           if (ai.intro != null) ...[
             const SizedBox(height: 12),
-            Text(ai.intro!, style: t.body).rise(15),
+            Text(ai.intro!, style: t.body),
           ],
           if (matches.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -249,7 +249,7 @@ class _Answer extends ConsumerWidget {
                     ),
                 ],
               ),
-            ).rise(18),
+            ),
           ],
           if (ai.closing != null) ...[
             const SizedBox(height: 12),
@@ -261,7 +261,7 @@ class _Answer extends ConsumerWidget {
                   if (ai.typing) const WidgetSpan(alignment: PlaceholderAlignment.middle, child: BlinkCaret()),
                 ],
               ),
-            ).rise(22),
+            ),
           ],
           if (matches.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -280,7 +280,7 @@ class _Answer extends ConsumerWidget {
                   child: WButton(label: 'Read aloud', icon: WIcons.speaker, onTap: ai.onReadAloud),
                 ),
               ],
-            ).rise(24),
+            ),
           ],
         ],
       ),

@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wren/features/contacts/people.dart';
 import 'package:wren/links/ai_links.dart';
@@ -26,24 +24,6 @@ void main() {
     test('source marks, bold marks and list marks go, the words stay', () {
       expect(tidy(raw, lists: true), clean);
       expect(tidy('1. Keep the list [1]'), '1. Keep the list', reason: 'list marks stay unless asked');
-    });
-
-    test('no mark ever shows, however the text is cut into pieces', () async {
-      for (final size in [1, 2, 3, 5, 7, 1000]) {
-        final pieces = [for (var i = 0; i < raw.length; i += size) raw.substring(i, min(i + size, raw.length))];
-        final out = await tidyPieces(Stream.fromIterable(pieces), lists: true).toList();
-        var shown = '';
-        for (final piece in out) {
-          shown += piece;
-          expect(clean.startsWith(shown), isTrue, reason: 'pieces of $size: "$shown"');
-        }
-        expect(shown, clean, reason: 'pieces of $size');
-        if (size == 1) expect(out.length, greaterThan(20), reason: 'the text still comes in bit by bit');
-      }
-    });
-
-    test('a problem from the AI is passed on', () {
-      expect(tidyPieces(Stream<String>.error(StateError('off'))).toList(), throwsStateError);
     });
   });
 

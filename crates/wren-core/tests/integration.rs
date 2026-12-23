@@ -2537,14 +2537,21 @@ async fn t18_signals_between_two_people() {
         // Sent before B listens: B still gets it (the last one of each
         // person is kept for a minute).
         let first = serde_json::json!({ "doc": "d1", "at": 3 });
-        let sent = t("send", a.core.send_signal(&room_id, &kind, &first.to_string()))
-            .await
-            .unwrap();
+        let sent = t(
+            "send",
+            a.core.send_signal(&room_id, &kind, &first.to_string()),
+        )
+        .await
+        .unwrap();
         assert!(sent >= 1, "sent to {sent} devices");
         let mut b_signals = Seen::new(
-            t("watch", b.core.watch_signals(&room_id, &wren_core::app_type("test.")))
-                .await
-                .unwrap(),
+            t(
+                "watch",
+                b.core
+                    .watch_signals(&room_id, &wren_core::app_type("test.")),
+            )
+            .await
+            .unwrap(),
         );
         let got = b_signals
             .wait("B gets the first signal", |all| all.last().cloned())
@@ -2552,23 +2559,36 @@ async fn t18_signals_between_two_people() {
         assert_eq!(got.sender_id, a.user_id());
         assert_eq!(got.room_id, room_id);
         assert_eq!(got.event_type, kind);
-        assert_eq!(serde_json::from_str::<serde_json::Value>(&got.content_json).unwrap(), first);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&got.content_json).unwrap(),
+            first
+        );
 
         // And one sent while B listens.
         let second = serde_json::json!({ "doc": "d1", "at": 9 });
-        t("send again", a.core.send_signal(&room_id, &kind, &second.to_string()))
-            .await
-            .unwrap();
+        t(
+            "send again",
+            a.core.send_signal(&room_id, &kind, &second.to_string()),
+        )
+        .await
+        .unwrap();
         b_signals
             .wait("B gets the second signal", |all| {
                 all.iter()
-                    .any(|s| serde_json::from_str::<serde_json::Value>(&s.content_json).ok() == Some(second.clone()))
+                    .any(|s| {
+                        serde_json::from_str::<serde_json::Value>(&s.content_json).ok()
+                            == Some(second.clone())
+                    })
                     .then_some(())
             })
             .await;
 
         // Outside the Wren namespace: refused.
-        assert!(a.core.send_signal(&room_id, "m.something", "{}").await.is_err());
+        assert!(a
+            .core
+            .send_signal(&room_id, "m.something", "{}")
+            .await
+            .is_err());
 
         t("shutdown", a.core.shutdown()).await;
         t("shutdown", b.core.shutdown()).await;
@@ -2586,20 +2606,27 @@ async fn t19_taken_out_of_a_room_wipes_it() {
         let room_type = wren_core::app_type("test.list");
         let room_id = t(
             "create room",
-            a.core.create_room("", vec![b.user_id().to_owned()], Some(room_type.clone())),
+            a.core
+                .create_room("", vec![b.user_id().to_owned()], Some(room_type.clone())),
         )
         .await
         .unwrap();
         let mut b_rooms = Seen::new(b.core.watch_rooms());
         b_rooms
-            .wait_latest("B sees the invite", |rooms| rooms.iter().any(|r| r.id == room_id).then_some(()))
+            .wait_latest("B sees the invite", |rooms| {
+                rooms.iter().any(|r| r.id == room_id).then_some(())
+            })
             .await;
         t("accept", b.core.accept_invite(&room_id)).await.unwrap();
         let prefix = wren_core::app_type("rec");
         let secret = format!("secret-{}", random_hex(6));
         t(
             "send",
-            a.core.send_app_event(&room_id, &prefix, &serde_json::json!({ "t": secret }).to_string()),
+            a.core.send_app_event(
+                &room_id,
+                &prefix,
+                &serde_json::json!({ "t": secret }).to_string(),
+            ),
         )
         .await
         .unwrap();
@@ -2615,18 +2642,28 @@ async fn t19_taken_out_of_a_room_wipes_it() {
         })
         .await;
 
-        let wiped = t("wipe when left", b.core.forget_rooms_when_left(vec![room_type.clone()]))
-            .await
-            .unwrap();
+        let wiped = t(
+            "wipe when left",
+            b.core.forget_rooms_when_left(vec![room_type.clone()]),
+        )
+        .await
+        .unwrap();
         assert!(wiped.is_empty(), "nothing to wipe yet: {wiped:?}");
 
-        t("A takes B out", a.core.remove_member(&room_id, b.user_id())).await.unwrap();
+        t("A takes B out", a.core.remove_member(&room_id, b.user_id()))
+            .await
+            .unwrap();
         b_rooms
-            .wait_latest("the room is gone for B", |rooms| (!rooms.iter().any(|r| r.id == room_id)).then_some(()))
+            .wait_latest("the room is gone for B", |rooms| {
+                (!rooms.iter().any(|r| r.id == room_id)).then_some(())
+            })
             .await;
         t("B's device wipes the room", async {
             loop {
-                if matches!(b.core.load_app_events(&room_id, &prefix).await, Err(WrenError::NotFound { .. })) {
+                if matches!(
+                    b.core.load_app_events(&room_id, &prefix).await,
+                    Err(WrenError::NotFound { .. })
+                ) {
                     break;
                 }
                 tokio::time::sleep(std::time::Duration::from_millis(200)).await;
@@ -2640,23 +2677,37 @@ async fn t19_taken_out_of_a_room_wipes_it() {
             homeserver(),
             urlencode(&room_id)
         );
-        let res = http().get(url).bearer_auth(b.access_token()).send().await.unwrap();
+        let res = http()
+            .get(url)
+            .bearer_auth(b.access_token())
+            .send()
+            .await
+            .unwrap();
         let status = res.status();
         let body = res.text().await.unwrap_or_default();
         let events = serde_json::from_str::<serde_json::Value>(&body)
             .ok()
             .and_then(|v| v["chunk"].as_array().map(|c| c.len()))
             .unwrap_or(0);
-        assert!(!status.is_success() || events == 0, "server still gives history: {status} {body}");
+        assert!(
+            !status.is_success() || events == 0,
+            "server still gives history: {status} {body}"
+        );
 
         // Still wiped after a restart. The app asks for the wipe on every
         // start: the first sync may bring the left room back for a moment,
         // with nothing in it the server still gives.
         t("shutdown", b.core.shutdown()).await;
-        t("restore", b.core.restore()).await.unwrap().expect("session");
-        t("wipe on start", b.core.forget_rooms_when_left(vec![room_type.clone()]))
+        t("restore", b.core.restore())
             .await
-            .unwrap();
+            .unwrap()
+            .expect("session");
+        t(
+            "wipe on start",
+            b.core.forget_rooms_when_left(vec![room_type.clone()]),
+        )
+        .await
+        .unwrap();
         t("still wiped", async {
             loop {
                 match b.core.load_app_events(&room_id, &prefix).await {

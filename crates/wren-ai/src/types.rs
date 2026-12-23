@@ -182,7 +182,7 @@ pub struct TaskDraft {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ContextDoc {
     pub title: String,
-    /// `chat`, `doc`, `task`, `mail` or `event`.
+    /// `chat`, `doc`, `task` or `event`.
     pub kind: String,
     pub text: String,
 }

@@ -1,6 +1,7 @@
 import 'core_streams.dart';
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import '../data/record_store.dart';
 import '../src/rust/api/core.dart' as rust;
@@ -91,6 +92,7 @@ class MatrixRecordStore implements RecordStore {
     this.resendDelay = const Duration(seconds: 4),
     this.eraseDelay = const Duration(seconds: 2),
     this.onErase,
+    this.passOn = const {},
   }) : _openRoom = openRoom,
        _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
 
@@ -102,6 +104,10 @@ class MatrixRecordStore implements RecordStore {
   /// How long to wait after someone joins before sending my records again.
   final Duration resendDelay;
 
+  /// Kinds every device sends to a newcomer, not only the device that wrote
+  /// them. For what a newcomer needs at once, also when the writer is away.
+  final Set<String> passOn;
+
   /// How long to wait after a delete before deleting my old changes of it.
   final Duration eraseDelay;
 
@@ -112,6 +118,10 @@ class MatrixRecordStore implements RecordStore {
   /// My changes with content, per record: (event id, ts).
   final _mine = <(String, String), List<(String, int)>>{};
   final _erased = <String>{};
+
+  /// How often a record of a [passOn] kind arrived.
+  final _heardAt = <(String, String), int>{};
+  final _random = Random();
   final _erasedRecords = <(String, String)>{};
   Timer? _eraseTimer;
   bool _erasing = false;
@@ -183,6 +193,7 @@ class MatrixRecordStore implements RecordStore {
     final kind = decoded['k'], id = decoded['id'], ts = decoded['ts'], data = decoded['d'];
     if (kind is! String || id is! String || ts is! int) return;
     if (data != null && data is! Map<String, dynamic>) return;
+    if (tell && passOn.contains(kind)) _heardAt[(kind, id)] = (_heardAt[(kind, id)] ?? 0) + 1;
     if (e.senderId == me && data != null) (_mine[(kind, id)] ??= []).add((e.eventId, ts));
     if (_put(kind, id, _Entry(data as Map<String, dynamic>?, ts, e.senderId)) && tell) _changes.add(kind);
     if (tell && (data == null || e.senderId == me)) _eraseSoon();
@@ -311,6 +322,7 @@ class MatrixRecordStore implements RecordStore {
   /// Sends the live records I wrote once more, for people who just joined.
   Future<void> _sendMineAgain() async {
     if (_closed) return;
+    final heard = Map.of(_heardAt);
     final room = await _getRoom();
     for (final kind in _records.keys.toList()) {
       for (final e in _records[kind]!.entries.toList()) {
@@ -318,9 +330,33 @@ class MatrixRecordStore implements RecordStore {
         final v = e.value;
         if (v.by != me || v.data == null) continue;
         try {
-          _seen.add(await room.send(jsonEncode({'k': kind, 'id': e.key, 'd': v.data, 'ts': v.ts})));
+          final eventId = await room.send(jsonEncode({'k': kind, 'id': e.key, 'd': v.data, 'ts': v.ts}));
+          _seen.add(eventId);
+          (_mine[(kind, e.key)] ??= []).add((eventId, v.ts));
         } on Object {
           return; // Offline. The next join tries again.
+        }
+      }
+    }
+    await _passOn(room, heard);
+  }
+
+  /// Sends others' records of the [passOn] kinds, when nobody else did. Each
+  /// device waits a different time, so mostly only the first one sends.
+  Future<void> _passOn(RecordRoom room, Map<(String, String), int> before) async {
+    if (passOn.isEmpty) return;
+    await Future<void>.delayed(resendDelay * (1 + _random.nextDouble() * 3));
+    for (final kind in passOn) {
+      for (final e in (_records[kind] ?? const <String, _Entry>{}).entries.toList()) {
+        if (_closed) return;
+        final v = e.value, key = (kind, e.key);
+        if (v.by == me || v.data == null || _heardAt[key] != before[key]) continue;
+        try {
+          final eventId = await room.send(jsonEncode({'k': kind, 'id': e.key, 'd': v.data, 'ts': v.ts}));
+          _seen.add(eventId);
+          (_mine[key] ??= []).add((eventId, v.ts));
+        } on Object {
+          return;
         }
       }
     }

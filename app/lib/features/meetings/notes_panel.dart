@@ -87,7 +87,7 @@ class _NotesPanelState extends ConsumerState<NotesPanel> {
                   Expanded(
                     child: Text('AI notes', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyStrong),
                   ),
-                  if (ai != null && model != null)
+                  if ((ai?.hasNotes ?? false) && model != null)
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 132),
                       child: Semantics(
@@ -114,14 +114,15 @@ class _NotesPanelState extends ConsumerState<NotesPanel> {
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
               children: switch (tab) {
                 2 => [_People(call: widget.call, snapshot: widget.snapshot)],
-                _ when ai == null => const [_NeedsAi()],
+                _ when !(ai?.hasNotes ?? false) => const [_NeedsAi()],
+                _ when !(ai?.hasCaptions ?? false) && live.lines.isEmpty => const [_NeedsAi(voice: true)],
                 _ when notes.isEmpty => [_Listening(writing: live.writing)],
                 1 => _tasks(t, notes),
                 _ => _notes(t, notes),
               },
             ),
           ),
-          if (ai != null)
+          if (ai?.hasNotes ?? false)
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
               child: Column(
@@ -192,7 +193,7 @@ class _NotesPanelState extends ConsumerState<NotesPanel> {
                 Expanded(child: Text(n.text, style: t.body)),
               ],
             ),
-          ).rise(),
+          ),
         ),
     ],
     if (notes.tasks.isNotEmpty) ..._tasks(t, notes, all: false),
@@ -237,8 +238,8 @@ class _NotesPanelState extends ConsumerState<NotesPanel> {
             ],
           ],
         ),
-      ).rise(4),
-      if (all && canAdd && open.isNotEmpty) ...[const SizedBox(height: 12), WButton(label: 'Add all to Tasks', primary: true, height: 29, expand: true, onTap: () => _addAll(open)).rise(6)],
+      ),
+      if (all && canAdd && open.isNotEmpty) ...[const SizedBox(height: 12), WButton(label: 'Add all to Tasks', primary: true, height: 29, expand: true, onTap: () => _addAll(open))],
     ];
   }
 }
@@ -328,7 +329,10 @@ class _ActionRow extends StatelessWidget {
 }
 
 class _NeedsAi extends StatelessWidget {
-  const _NeedsAi();
+  const _NeedsAi({this.voice = false});
+
+  /// There is an AI, but nothing that turns speech into text for it.
+  final bool voice;
 
   @override
   Widget build(BuildContext context) {
@@ -339,16 +343,18 @@ class _NeedsAi extends StatelessWidget {
         children: [
           const GlyphTile(icon: WIcons.sparkle, size: 40),
           const SizedBox(height: 12),
-          Text('Needs AI set up', textAlign: TextAlign.center, style: t.bodyStrong),
+          Text(voice ? 'Needs a voice key' : 'Needs AI set up', textAlign: TextAlign.center, style: t.bodyStrong),
           const SizedBox(height: 4),
           Text(
-            'Set up AI in Settings and Wren writes notes and action items while you talk.',
+            voice
+                ? 'Notes are written from what people say. Add a voice key in Settings so Wren can hear it.'
+                : 'Set up AI in Settings and Wren writes notes and action items while you talk.',
             textAlign: TextAlign.center,
             style: t.body.copyWith(color: t.t2),
           ),
         ],
       ),
-    ).rise();
+    );
   }
 }
 
@@ -484,7 +490,7 @@ class _PeopleState extends ConsumerState<_People> {
                     ),
                 ],
               ),
-            ).rise(2),
+            ),
           ],
         );
       },
@@ -522,7 +528,7 @@ class _TakeOut extends StatelessWidget {
           ),
         ],
       ),
-    ).rise(2);
+    );
   }
 }
 

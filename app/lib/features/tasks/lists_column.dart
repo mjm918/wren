@@ -145,17 +145,17 @@ class _ListsColumnState extends ConsumerState<ListsColumn> {
             children: [
               Row(
                 children: [
-                  Expanded(child: _card(SmartKind.today, WIcons.calendar, t.accent, counts, view).rise(1)),
+                  Expanded(child: _card(SmartKind.today, WIcons.calendar, t.accent, counts, view)),
                   const SizedBox(width: 8),
-                  Expanded(child: _card(SmartKind.planned, WIcons.clock, const Color(0xFFDC4A3F), counts, view).rise(2)),
+                  Expanded(child: _card(SmartKind.planned, WIcons.clock, const Color(0xFFDC4A3F), counts, view)),
                 ],
               ),
               const SizedBox(height: 8),
               Row(
                 children: [
-                  Expanded(child: _card(SmartKind.mine, WIcons.user, const Color(0xFFD9820F), counts, view).rise(3)),
+                  Expanded(child: _card(SmartKind.mine, WIcons.user, const Color(0xFFD9820F), counts, view)),
                   const SizedBox(width: 8),
-                  Expanded(child: _card(SmartKind.done, WIcons.check, const Color(0xFF77777D), counts, view).rise(4)),
+                  Expanded(child: _card(SmartKind.done, WIcons.check, const Color(0xFF77777D), counts, view)),
                 ],
               ),
             ],

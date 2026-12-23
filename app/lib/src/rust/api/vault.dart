@@ -32,6 +32,15 @@ Future<void> vaultSet({
 Future<void> vaultDelete({required String dir, required String name}) =>
     RustLib.instance.api.crateApiVaultVaultDelete(dir: dir, name: name);
 
+/// Forgets every secret whose name starts with `prefix` and says how many
+/// there were. The app uses it to clear what a part it no longer has left
+/// behind. An empty `prefix` is an error.
+Future<int> vaultDeletePrefix({required String dir, required String prefix}) =>
+    RustLib.instance.api.crateApiVaultVaultDeletePrefix(
+      dir: dir,
+      prefix: prefix,
+    );
+
 /// Removes a folder's vault and its key in the keychain. For tests, and for
 /// "forget everything on this computer".
 Future<void> vaultForget({required String dir}) =>

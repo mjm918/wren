@@ -6,7 +6,6 @@ import '../../theme/tokens.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/controls.dart';
 import '../../widgets/icons.dart';
-import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import 'contact_models.dart';
 import 'contact_sheets.dart';
@@ -100,7 +99,7 @@ class _GroupBody extends ConsumerWidget {
                   height: 96,
                   decoration: BoxDecoration(color: t.f2, borderRadius: BorderRadius.circular(26)),
                   child: Icon(WIcons.users, size: 40, color: t.t2),
-                ).pop(origin: Alignment.center),
+                ),
                 const SizedBox(height: 12),
                 Text(
                   group.name,
@@ -118,7 +117,7 @@ class _GroupBody extends ConsumerWidget {
                   style: t.body.copyWith(color: t.t2),
                 ),
               ],
-            ).rise(),
+            ),
             const SizedBox(height: 20),
             Row(
               mainAxisSize: MainAxisSize.min,
@@ -135,7 +134,7 @@ class _GroupBody extends ConsumerWidget {
                 const SizedBox(width: 10),
                 ActionCircle(icon: WIcons.userPlus, label: 'Add people', onTap: addPeople),
               ],
-            ).rise(2),
+            ),
             const SizedBox(height: 26),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
@@ -169,14 +168,14 @@ class _GroupBody extends ConsumerWidget {
                           ),
                         ),
                     ],
-                  ).rise(4),
+                  ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
                     child: Text(
                       'A group is a list the team keeps. Taking someone out does not remove them from the team.',
                       style: t.caption.copyWith(height: 1.4),
                     ),
-                  ).rise(6),
+                  ),
                 ],
               ),
             ),

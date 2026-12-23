@@ -10,9 +10,9 @@ import '../../widgets/surfaces.dart';
 import 'calendar_look.dart';
 import 'calendar_state.dart';
 import 'kit/day.dart';
-import 'kit/mini_month.dart';
 import 'kit/now.dart';
 import 'kit/people.dart';
+import 'kit/pickers.dart';
 import 'kit/popover.dart';
 import 'models.dart';
 
@@ -135,8 +135,7 @@ class _EventEditorState extends ConsumerState<EventEditor> {
   }
 
   Future<void> _pickDay(BuildContext anchor, Day now, ValueChanged<Day> onPick) async {
-    final today = Day.of(ref.read(nowProvider));
-    final d = await showPop<Day>(anchor, width: 236, alignRight: true, builder: (context) => _DatePop(picked: now, today: today));
+    final d = await pickDay(anchor, picked: now, today: Day.of(ref.read(nowProvider)));
     if (d != null && mounted) onPick(d);
   }
 
@@ -271,6 +270,7 @@ class _EventEditorState extends ConsumerState<EventEditor> {
     }
     _saving = true;
     final repo = ref.read(calendarRepositoryProvider);
+    final meetingChanged = ref.read(calendarMeetingChangedProvider);
     try {
       CalendarEvent saved;
       if (widget.draft.isNew) {
@@ -280,6 +280,9 @@ class _EventEditorState extends ConsumerState<EventEditor> {
       } else {
         await repo.saveEvent(e);
         saved = e;
+        // The planned meeting behind this event gets the new name and time.
+        final moved = e.title.trim() != _series.title || e.start != _series.start || e.end != _series.end || e.allDay != _series.allDay;
+        if (e.leadsMeeting && moved) await meetingChanged?.call(e);
       }
       if (mounted) widget.onSaved(saved);
     } finally {
@@ -289,12 +292,13 @@ class _EventEditorState extends ConsumerState<EventEditor> {
 
   Future<void> _delete(BuildContext anchor) async {
     final many = _series.repeat != null && !_one;
+    final meetingDeleted = !_one && _series.leadsMeeting ? ref.read(calendarMeetingDeletedProvider) : null;
     final yes = await showPop<bool>(
       anchor,
       width: 236,
       builder: (context) => _Confirm(
         title: 'Delete “${_series.title}”?',
-        body: many ? 'Every day of this repeating event goes, for everyone.' : 'It goes for everyone in it.',
+        body: '${many ? 'Every day of this repeating event goes, for everyone.' : 'It goes for everyone in it.'}${meetingDeleted == null ? '' : ' $meetingGoesToo'}',
       ),
     );
     if (yes != true || !mounted) return;
@@ -303,6 +307,7 @@ class _EventEditorState extends ConsumerState<EventEditor> {
       await repo.skipDay(_series.id, widget.draft.day!);
     } else {
       await repo.deleteEvent(_series.id);
+      await meetingDeleted?.call(_series);
     }
     if (mounted) widget.onDeleted();
   }
@@ -369,7 +374,7 @@ class _EventEditorState extends ConsumerState<EventEditor> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _Line(
+                          FormLine(
                             label: 'Calendar',
                             onTap: _pickCalendar,
                             child: Row(
@@ -382,17 +387,17 @@ class _EventEditorState extends ConsumerState<EventEditor> {
                             ),
                           ),
                           const Hairline(indent: 12),
-                          _Line(label: 'All day', child: WSwitch(value: e.allDay, onChanged: _setAllDay, label: 'All day')),
+                          FormLine(label: 'All day', child: WSwitch(value: e.allDay, onChanged: _setAllDay, label: 'All day')),
                           const Hairline(indent: 12),
-                          _Line(
+                          FormLine(
                             label: 'Starts',
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Flexible(child: _DayButton(day: e.firstDay, label: 'Start day', onTap: (a) => _pickDay(a, e.firstDay, _setStartDay))),
+                                Flexible(child: DayButton(day: e.firstDay, label: 'Start day', onTap: (a) => _pickDay(a, e.firstDay, _setStartDay))),
                                 if (!e.allDay) ...[
                                   const SizedBox(width: 6),
-                                  _TimeField(
+                                  TimeField(
                                     key: const ValueKey('start-time-field'),
                                     minutes: e.start.hour * 60 + e.start.minute,
                                     onChanged: _setStartMin,
@@ -404,15 +409,15 @@ class _EventEditorState extends ConsumerState<EventEditor> {
                             ),
                           ),
                           const Hairline(indent: 12),
-                          _Line(
+                          FormLine(
                             label: 'Ends',
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Flexible(child: _DayButton(day: Day.of(e.end), label: 'End day', onTap: (a) => _pickDay(a, Day.of(e.end), _setEndDay))),
+                                Flexible(child: DayButton(day: Day.of(e.end), label: 'End day', onTap: (a) => _pickDay(a, Day.of(e.end), _setEndDay))),
                                 if (!e.allDay) ...[
                                   const SizedBox(width: 6),
-                                  _TimeField(
+                                  TimeField(
                                     key: const ValueKey('end-time-field'),
                                     minutes: e.end.hour * 60 + e.end.minute,
                                     onChanged: _setEndMin,
@@ -425,14 +430,14 @@ class _EventEditorState extends ConsumerState<EventEditor> {
                           ),
                           if (!_one) ...[
                             const Hairline(indent: 12),
-                            _Line(
+                            FormLine(
                               label: 'Repeat',
                               onTap: _pickRepeat,
                               child: Text(r == null ? 'Never' : 'Every $unit', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.body),
                             ),
                             if (r != null) ...[
                               const Hairline(indent: 12),
-                              _Line(
+                              FormLine(
                                 label: 'Every',
                                 child: _Stepper(
                                   value: r.interval,
@@ -455,7 +460,7 @@ class _EventEditorState extends ConsumerState<EventEditor> {
                                   ),
                                 ),
                               const Hairline(indent: 12),
-                              _Line(
+                              FormLine(
                                 label: 'Stops',
                                 onTap: _pickEnds,
                                 child: Text(
@@ -467,9 +472,9 @@ class _EventEditorState extends ConsumerState<EventEditor> {
                               ),
                               if (r.until != null) ...[
                                 const Hairline(indent: 12),
-                                _Line(
+                                FormLine(
                                   label: 'Last day',
-                                  child: _DayButton(
+                                  child: DayButton(
                                     day: r.until!,
                                     label: 'Last day',
                                     onTap: (a) => _pickDay(a, r.until!, (d) => _set(e.copyWith(repeat: r.copyWith(until: d)))),
@@ -477,7 +482,7 @@ class _EventEditorState extends ConsumerState<EventEditor> {
                                 ),
                               ] else if (r.count != null) ...[
                                 const Hairline(indent: 12),
-                                _Line(
+                                FormLine(
                                   label: 'After',
                                   child: _Stepper(
                                     value: r.count!,
@@ -502,18 +507,18 @@ class _EventEditorState extends ConsumerState<EventEditor> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _Line(
+                          FormLine(
                             label: 'Place',
                             child: _PlainField(key: const ValueKey('event-place-field'), controller: _place, hint: 'Add a place', align: TextAlign.right),
                           ),
                           const Hairline(indent: 12),
-                          _Line(
+                          FormLine(
                             label: 'Call',
                             wide: true,
                             child: WSwitch(value: e.call, onChanged: (v) => _set(e.copyWith(call: v)), label: 'Wren Meetings call'),
                           ),
                           const Hairline(indent: 12),
-                          _Line(
+                          FormLine(
                             label: 'Alert',
                             onTap: _pickAlert,
                             child: Text(alertWords(e.alertMinutes), maxLines: 1, overflow: TextOverflow.ellipsis, style: t.body),
@@ -584,165 +589,6 @@ class _EventEditorState extends ConsumerState<EventEditor> {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// A line in a grey card: a name on the left, the value on the right.
-class _Line extends StatelessWidget {
-  const _Line({required this.label, required this.child, this.onTap, this.wide = false});
-  final String label;
-  final Widget child;
-  final void Function(BuildContext anchor)? onTap;
-
-  /// Give the name more room (for a line whose value is only a switch).
-  final bool wide;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.wt;
-    Widget row(bool hovered) => AnimatedContainer(
-          duration: WMotion.fast,
-          constraints: const BoxConstraints(minHeight: 36),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          color: hovered ? t.f1 : t.f1.withValues(alpha: 0),
-          child: Row(
-            children: [
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: wide ? 120 : 62),
-                child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.body.copyWith(color: t.t2)),
-              ),
-              const SizedBox(width: 8),
-              Expanded(child: Align(alignment: Alignment.centerRight, child: child)),
-            ],
-          ),
-        );
-    if (onTap == null) return row(false);
-    return Builder(
-      builder: (anchor) => Pressable(onTap: () => onTap!(anchor), label: label, builder: (context, s) => row(s.hovered)),
-    );
-  }
-}
-
-/// A day that opens a small month to pick another one.
-class _DayButton extends StatelessWidget {
-  const _DayButton({required this.day, required this.label, required this.onTap});
-  final Day day;
-  final String label;
-  final void Function(BuildContext anchor) onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.wt;
-    return Builder(
-      builder: (anchor) => Pressable(
-        onTap: () => onTap(anchor),
-        radius: 7,
-        pressScale: .97,
-        label: label,
-        builder: (context, s) => AnimatedContainer(
-          duration: WMotion.fast,
-          height: 26,
-          padding: const EdgeInsets.symmetric(horizontal: 9),
-          decoration: BoxDecoration(color: s.pressed ? t.f4 : (s.hovered ? t.f3 : t.f2), borderRadius: BorderRadius.circular(7)),
-          child: Center(
-            widthFactor: 1,
-            child: Text(
-              day.weekdayDayMonth,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, height: 1.2, fontWeight: FontWeight.w500, color: t.tx, fontFeatures: const [FontFeature.tabularFigures()]),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A small field for a clock time. It takes "13:00", "9.30", "5pm"...
-class _TimeField extends StatefulWidget {
-  const _TimeField({super.key, required this.minutes, required this.onChanged, required this.onBad, required this.onSubmitted});
-  final int minutes;
-  final ValueChanged<int> onChanged;
-  final ValueChanged<bool> onBad;
-  final VoidCallback onSubmitted;
-
-  @override
-  State<_TimeField> createState() => _TimeFieldState();
-}
-
-class _TimeFieldState extends State<_TimeField> {
-  late final _c = TextEditingController(text: minutesText(widget.minutes));
-  final _focus = FocusNode();
-  var _bad = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _focus.addListener(() {
-      // Leaving the field tidies what was typed ("9.30" becomes "9:30").
-      if (!_focus.hasFocus && !_bad) _c.text = minutesText(widget.minutes);
-    });
-  }
-
-  @override
-  void didUpdateWidget(_TimeField old) {
-    super.didUpdateWidget(old);
-    if (old.minutes != widget.minutes && !_focus.hasFocus) {
-      _c.text = minutesText(widget.minutes);
-      if (_bad) {
-        _bad = false;
-        WidgetsBinding.instance.addPostFrameCallback((_) => widget.onBad(false));
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  void _typed(String s) {
-    final m = parseClock(s);
-    final bad = m == null;
-    if (bad != _bad) {
-      setState(() => _bad = bad);
-      widget.onBad(bad);
-    }
-    if (m != null && m != widget.minutes) widget.onChanged(m);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.wt;
-    return SizedBox(
-      width: 58,
-      child: AnimatedContainer(
-        duration: WMotion.fast,
-        height: 26,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: t.f2,
-          borderRadius: BorderRadius.circular(7),
-          border: Border.all(color: _bad ? t.bad : t.bad.withValues(alpha: 0), width: 1),
-        ),
-        child: TextField(
-          controller: _c,
-          focusNode: _focus,
-          onChanged: _typed,
-          onSubmitted: (_) => widget.onSubmitted(),
-          onTapOutside: (_) => _focus.unfocus(),
-          textAlign: TextAlign.center,
-          cursorColor: t.accentText,
-          cursorWidth: 1.5,
-          style: TextStyle(fontSize: 12, height: 1.3, fontWeight: FontWeight.w500, color: t.tx, fontFeatures: const [FontFeature.tabularFigures()]),
-          decoration: const InputDecoration(isCollapsed: true, border: InputBorder.none),
-        ),
       ),
     );
   }
@@ -841,30 +687,6 @@ class _WeekdayDot extends StatelessWidget {
       ),
     );
   }
-}
-
-class _DatePop extends StatefulWidget {
-  const _DatePop({required this.picked, required this.today});
-  final Day picked, today;
-
-  @override
-  State<_DatePop> createState() => _DatePopState();
-}
-
-class _DatePopState extends State<_DatePop> {
-  late Day _month = widget.picked.monthStart;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.all(10),
-        child: MiniMonth(
-          month: _month,
-          today: widget.today,
-          picked: widget.picked,
-          onPick: (d) => closePop<Day>(context, d),
-          onMonth: (m) => setState(() => _month = m),
-        ),
-      );
 }
 
 class _Confirm extends StatelessWidget {

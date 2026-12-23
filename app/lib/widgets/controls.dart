@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../theme/tokens.dart';
+import 'icons.dart';
 import 'pressable.dart';
 
 /// Push button. Grey fill by default, blue when [primary].
@@ -366,5 +369,74 @@ class Kbd extends StatelessWidget {
       decoration: BoxDecoration(color: t.f2, borderRadius: BorderRadius.circular(5)),
       child: Text(text, style: TextStyle(fontSize: 11, height: 1.3, color: t.t2)),
     );
+  }
+}
+
+/// A button that says "Copied" for a moment after it did its work. It keeps
+/// its size, so nothing jumps.
+class CopyButton extends StatefulWidget {
+  const CopyButton({super.key, required this.label, required this.onCopy, this.icon = WIcons.copy, this.primary = false, this.height = 26, this.expand = false});
+  final String label;
+  final IconData icon;
+  final bool primary, expand;
+  final double height;
+
+  /// True when it was copied. It may take a moment: the button waits.
+  final Future<bool> Function() onCopy;
+
+  @override
+  State<CopyButton> createState() => _CopyButtonState();
+}
+
+class _CopyButtonState extends State<CopyButton> {
+  bool _done = false, _busy = false;
+  Timer? _back;
+
+  @override
+  void dispose() {
+    _back?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    var copied = false;
+    try {
+      copied = await widget.onCopy();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!copied || !mounted) return;
+    setState(() => _done = true);
+    _back?.cancel();
+    _back = Timer(const Duration(seconds: 2), () => setState(() => _done = false));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget button({required bool done}) => WButton(
+      label: done ? 'Copied' : widget.label,
+      icon: done ? WIcons.check : widget.icon,
+      primary: widget.primary,
+      height: widget.height,
+      expand: widget.expand,
+      onTap: done == _done && !_busy ? _copy : null,
+    );
+    // While it works the button is a little faint, and stays as it is.
+    final Widget shown;
+    if (widget.expand) {
+      shown = button(done: _done);
+    } else {
+      shown = Stack(
+        alignment: Alignment.center,
+        children: [
+          // The longer of the two words sets the size.
+          Visibility(visible: !_done, maintainSize: true, maintainAnimation: true, maintainState: true, child: button(done: false)),
+          if (_done) Positioned.fill(child: button(done: true)),
+        ],
+      );
+    }
+    return AnimatedOpacity(duration: WMotion.fast, opacity: _busy ? .6 : 1, child: shown);
   }
 }

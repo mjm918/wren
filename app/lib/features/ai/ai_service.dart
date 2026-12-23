@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../search/search_index.dart';
+
 /// One chat message in plain words, as the AI gets it.
 class ChatLine {
   const ChatLine({required this.who, required this.text, this.when = '', this.mine = false});
@@ -13,12 +15,21 @@ class ChatLine {
 
 /// One turn of a talk with the AI.
 class AiTurn {
-  const AiTurn({required this.mine, required this.text, this.done = true});
+  const AiTurn({required this.mine, required this.text, this.done = true, this.sources = const [], this.note = false});
   final bool mine;
   final String text;
 
   /// False while the answer is still coming in.
   final bool done;
+
+  /// For an answer from everything the person can read: the sources the
+  /// answer names, in the order it names them. The text itself is kept as
+  /// the AI wrote it, with marks like `[2]`.
+  final List<AiSource> sources;
+
+  /// True for a line Wren wrote itself, like "nothing was found". The AI
+  /// was not asked.
+  final bool note;
 }
 
 /// A problem the person can read.
@@ -40,7 +51,10 @@ abstract class AiService {
 
   /// Answers a question. The answer comes in small pieces.
   /// [about] names what the AI is looking at. [lines] is the chat it may read.
-  Stream<String> ask(String question, {String about = '', List<ChatLine> lines = const [], List<AiTurn> history = const []});
+  /// [sources] is what search found for the question, best first: with
+  /// them the AI answers from those texts and names the ones it used by
+  /// their number in square brackets, like `[2]`.
+  Stream<String> ask(String question, {String about = '', List<ChatLine> lines = const [], List<AiTurn> history = const [], List<AiSource> sources = const []});
 
   /// A short summary of [lines], one point per line, in small pieces.
   Stream<String> catchUp(List<ChatLine> lines);
@@ -110,8 +124,22 @@ class DemoAiService implements AiService {
     }
   }
 
+  /// What the sample AI says when it was given [sources] to read: one
+  /// point for each of the first two, each with the mark of its source.
+  static String answerFrom(List<AiSource> sources) => [
+        'Here is what I found.',
+        for (final (i, s) in sources.take(2).indexed) '${i + 1}. ${_said(s)} [${s.number}]',
+      ].join('\n');
+
+  /// The found words of a source as a plain line.
+  static String _said(AiSource s) {
+    final line = s.found.line.replaceAll('…', '').replaceAll(RegExp(r'\s+'), ' ').trim();
+    return line.isEmpty ? s.title : line;
+  }
+
   @override
-  Stream<String> ask(String question, {String about = '', List<ChatLine> lines = const [], List<AiTurn> history = const []}) => _words(answer);
+  Stream<String> ask(String question, {String about = '', List<ChatLine> lines = const [], List<AiTurn> history = const [], List<AiSource> sources = const []}) =>
+      _words(sources.isEmpty ? answer : answerFrom(sources));
 
   @override
   Stream<String> catchUp(List<ChatLine> lines) => _words(summary);

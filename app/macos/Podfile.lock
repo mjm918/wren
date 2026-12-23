@@ -18,6 +18,8 @@ PODS:
     - flutter_webrtc
     - FlutterMacOS
     - WebRTC-SDK (= 150.7871.09)
+  - package_info_plus (0.0.1):
+    - FlutterMacOS
   - record_macos (1.2.1):
     - FlutterMacOS
   - rust_lib_wren (0.0.1):
@@ -39,6 +41,7 @@ DEPENDENCIES:
   - flutter_webrtc (from `Flutter/ephemeral/.symlinks/plugins/flutter_webrtc/macos`)
   - FlutterMacOS (from `Flutter/ephemeral`)
   - livekit_client (from `Flutter/ephemeral/.symlinks/plugins/livekit_client/macos`)
+  - package_info_plus (from `Flutter/ephemeral/.symlinks/plugins/package_info_plus/macos`)
   - record_macos (from `Flutter/ephemeral/.symlinks/plugins/record_macos/macos`)
   - rust_lib_wren (from `Flutter/ephemeral/.symlinks/plugins/rust_lib_wren/macos`)
   - screen_retriever_macos (from `Flutter/ephemeral/.symlinks/plugins/screen_retriever_macos/macos`)
@@ -66,6 +69,8 @@ EXTERNAL SOURCES:
     :path: Flutter/ephemeral
   livekit_client:
     :path: Flutter/ephemeral/.symlinks/plugins/livekit_client/macos
+  package_info_plus:
+    :path: Flutter/ephemeral/.symlinks/plugins/package_info_plus/macos
   record_macos:
     :path: Flutter/ephemeral/.symlinks/plugins/record_macos/macos
   rust_lib_wren:
@@ -86,6 +91,7 @@ SPEC CHECKSUMS:
   flutter_webrtc: e02a78eeadabfe8e907f317e725ef60397fb1e8f
   FlutterMacOS: d0db08ddef1a9af05a5ec4b724367152bb0500b1
   livekit_client: 69ca4c9e9e14257aa44f7c9647a6501ce968a3e7
+  package_info_plus: f0052d280d17aa382b932f399edf32507174e870
   record_macos: 5d55909f9650314be6424ffd6b123ac75a08c3c1
   rust_lib_wren: 69367e64abff37e7df90e36f09f915a13f704f27
   screen_retriever_macos: c5508cc3c66ff0d4db650480cf0ab691e220d933

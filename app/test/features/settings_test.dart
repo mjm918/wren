@@ -10,6 +10,7 @@ import 'package:wren/main.dart';
 import 'package:wren/shell/app_shell.dart';
 import 'package:wren/shell/settings_sheet.dart';
 import 'package:wren/state/app_state.dart';
+import 'package:wren/widgets/select.dart';
 
 class _Probe implements AiProbe {
   _Probe({this.local});
@@ -26,6 +27,9 @@ class _Probe implements AiProbe {
   Future<void> checkVoiceKey(String key) async {
     if (key != 'good-voice') throw const AiSetupProblem('ElevenLabs said the key is wrong.');
   }
+
+  @override
+  Future<void> tryModel(String baseUrl, String? key, String model) async {}
 }
 
 class _Auth extends DemoAuthBackend {
@@ -90,27 +94,56 @@ void main() {
     // The chat's AI panel behind the sheet has its own "Add key"; use the one in Settings.
     await tester.tap(find.descendant(of: find.byType(SettingsSheet), matching: find.text('Add key')).first);
     await _wait(tester);
-    await tester.enterText(find.widgetWithText(TextField, 'Web address, like https://api.openai.com/v1'), 'https://ai.example.test/v1/');
-    await tester.enterText(find.widgetWithText(TextField, 'Key'), 'bad-key');
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Provider'));
+    await _wait(tester);
+    await tester.tap(find.text('OpenAI'));
+    await _wait(tester);
+    // The models come by themselves a moment after the key is in.
+    await tester.enterText(find.widgetWithText(TextField, 'Key'), 'bad-key-1');
     await _wait(tester);
     expect(find.text('The service said the key is wrong.'), findsOneWidget);
     expect(c.read(aiSetupProvider).serviceAdded, isFalse);
 
     await tester.enterText(find.widgetWithText(TextField, 'Key'), 'good-key');
+    await _wait(tester);
+    expect(find.text('The service said the key is wrong.'), findsNothing);
+    await tester.tap(find.text('Save'));
+    await _wait(tester);
+    expect(c.read(aiSetupProvider).serviceAdded, isFalse, reason: 'no model is picked yet');
+    await tester.tap(find.text('Model'));
+    await _wait(tester);
+    await tester.tap(find.text('small-model'));
+    await _wait(tester);
     await tester.tap(find.text('Save'));
     await _wait(tester);
     expect(c.read(aiSetupProvider).serviceAdded, isTrue);
-    expect(c.read(aiSetupProvider).activeModel, 'big-model');
-    expect(find.text('ai.example.test · big-model'), findsOneWidget);
+    expect(c.read(aiSetupProvider).activeModel, 'small-model');
+    final sheet = find.byType(SettingsSheet);
+    expect(find.descendant(of: sheet, matching: find.text('OpenAI')), findsOneWidget);
+    expect(find.descendant(of: sheet, matching: find.text('small-model')), findsOneWidget);
     expect(await vault.read(AiSetupController.keyService), 'good-key');
-    expect(await vault.read(AiSetupController.keyServiceUrl), 'https://ai.example.test/v1');
+    expect(await vault.read(AiSetupController.keyServiceUrl), 'https://api.openai.com/v1');
 
+    // Another model, without typing the key again.
+    await tester.tap(find.text('Change'));
+    await _wait(tester);
+    expect(find.widgetWithText(TextField, 'Key (saved)'), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byType(WSelect<String>), matching: find.text('small-model')));
+    await _wait(tester);
+    await tester.tap(find.text('big-model'));
+    await _wait(tester);
+    await tester.tap(find.text('Save'));
+    await _wait(tester);
+    expect(c.read(aiSetupProvider).activeModel, 'big-model');
+    expect(await vault.read(AiSetupController.keyService), 'good-key');
+
+    await tester.tap(find.text('Change'));
+    await _wait(tester);
     await tester.tap(find.text('Remove'));
     await _wait(tester);
     expect(c.read(aiSetupProvider).serviceAdded, isFalse);
     expect(await vault.read(AiSetupController.keyService), isNull);
-    expect(find.text('Paste a web address and a key.'), findsOneWidget);
+    expect(find.text('Pick a provider and paste a key.'), findsOneWidget);
     await _close(tester);
   });
 

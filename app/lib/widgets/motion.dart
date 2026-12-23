@@ -6,15 +6,12 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../theme/tokens.dart';
 
 extension WrenAnimate on Widget {
-  /// Parts of a screen come in one after the other: fade and rise 9px.
-  Widget rise([int step = 0]) => animate(delay: Duration(milliseconds: 30 * step))
-      .fadeIn(duration: WMotion.rise, curve: WMotion.easeOut)
-      .moveY(begin: 9, end: 0, duration: WMotion.rise, curve: WMotion.easeOut);
-
-  /// Springy pop, used for bubbles and small marks.
-  Widget pop({int delayMs = 0, Alignment origin = Alignment.bottomLeft}) => animate(delay: Duration(milliseconds: delayMs))
-      .fadeIn(duration: const Duration(milliseconds: 180))
-      .scale(begin: const Offset(.82, .82), end: const Offset(1, 1), duration: WMotion.pop, curve: WMotion.spring, alignment: origin);
+  /// A quick pop for something that has just arrived: a new message, a new
+  /// mark. Never use it for what is on the screen when it opens: that must be
+  /// there at once.
+  Widget pop({Alignment origin = Alignment.bottomLeft}) => animate()
+      .fadeIn(duration: const Duration(milliseconds: 90))
+      .scale(begin: const Offset(.92, .92), end: const Offset(1, 1), duration: WMotion.pop, curve: WMotion.easeOut, alignment: origin);
 }
 
 /// Three dots that bounce, like someone typing.
@@ -173,7 +170,8 @@ class BlinkCaret extends StatelessWidget {
   }
 }
 
-/// A small dot that breathes, for "live".
+/// A small dot for "live" or "online". It stands still: a dot that moves
+/// for ever makes the whole window draw again and again while nothing happens.
 class PulseDot extends StatelessWidget {
   const PulseDot({super.key, this.color, this.size = 7});
   final Color? color;
@@ -182,9 +180,6 @@ class PulseDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = color ?? context.wt.ok;
-    return Container(width: size, height: size, decoration: BoxDecoration(color: c, shape: BoxShape.circle))
-        .animate(onPlay: (c) => c.repeat(reverse: true))
-        .scaleXY(begin: 1, end: .8, duration: const Duration(milliseconds: 1000), curve: Curves.easeInOut)
-        .fade(begin: 1, end: .35, duration: const Duration(milliseconds: 1000), curve: Curves.easeInOut);
+    return Container(width: size, height: size, decoration: BoxDecoration(color: c, shape: BoxShape.circle));
   }
 }

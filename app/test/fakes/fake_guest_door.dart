@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:wren/features/meetings/call_models.dart';
@@ -136,13 +137,27 @@ class KeyedSession implements CallSession, KeyedCall {
   @override
   Future<void> changeKey() async => key.value = (key: 'next-key-${key.value.madeAt}-${'k' * 34}', madeAt: key.value.madeAt + 1);
   @override
-  Widget? videoFor(String participantId, {bool screen = false}) => null;
+  Widget? videoFor(String participantId) => null;
   @override
   Future<void> setMic(bool on) async {}
   @override
   Future<void> setCamera(bool on) async {}
   @override
-  Future<void> setScreenShare(bool on) async {}
+  Future<List<ScreenSource>> screenSources() async => const [];
+  @override
+  Future<void> shareScreens(List<ScreenSource> sources) async {}
+  @override
+  Future<void> stopSharing([String? screenId]) async {}
+  @override
+  ScreenSource? sourceOf(String screenId) => null;
+  @override
+  Widget? videoOfScreen(String screenId) => null;
+  @override
+  Stream<CallMessage> get messages => const Stream.empty();
+  @override
+  Future<void> send(String topic, Map<String, dynamic> data, {String? to, bool fast = false}) async {}
+  @override
+  FutureOr<void> Function()? hear(String participantId, void Function(Uint8List pcm) onSound) => null;
   @override
   Future<void> setHandRaised(bool up) async {}
   @override

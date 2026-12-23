@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
@@ -25,61 +26,136 @@ const _rim = Color(0x29FFFFFF);
 const _labelFill = Color(0x75000000);
 const _mutedRed = Color(0xFFFF8A82);
 
+// A button that lies on a picture. It is darker than the labels, so its white
+// sign reads on a white screen too. Under the mouse it gets darker on a light
+// picture and lighter on a dark one.
+const _chipFill = Color(0xB82A2B2F);
+const _chipHover = Color(0xF23A3C42);
+const _chipPressed = Color(0xF24A4C53);
+
 /// The gap between tiles.
 const _gap = 10.0;
+
+/// How long a tile takes to glide to its new place.
+const _glide = Duration(milliseconds: 220);
+
+/// A shown screen is about this wide for its height.
+const _screenShape = 16 / 10;
+
+/// At most this many shown things share the large place. With more, every picture gets too small to read.
+const _mostSameSize = 4;
+
+/// The room at the top left of a shown screen that belongs to the stage's own button ("Enlarge"). What lies
+/// over the screen keeps out of it.
+const stageButtonRoom = 48.0;
 
 /// The colour of a face in a call. My own is the same as in the sidebar,
 /// everyone else gets the colour the rest of the app gives them.
 Color? callFaceColor({required bool isMe}) => isMe ? avatarColors[3] : null;
 
-/// One thing on the stage: a person, the AI note taker, or a shared screen.
+/// One thing on the stage: a person, the AI note taker, a shared screen, or
+/// what everybody works on together (a doc, a mind map).
 class _Spot {
-  const _Spot.person(CallParticipant this.person) : ai = false, screen = false;
-  const _Spot.ai() : person = null, ai = true, screen = false;
-  const _Spot.screen(CallParticipant this.person) : ai = false, screen = true;
+  const _Spot.person(CallParticipant this.person) : ai = false, screen = null, together = false;
+  const _Spot.ai() : person = null, ai = true, screen = null, together = false;
+  const _Spot.screen(SharedScreen this.screen) : person = null, ai = false, together = false;
+  const _Spot.together() : person = null, ai = false, screen = null, together = true;
 
   final CallParticipant? person;
-  final bool ai, screen;
+  final SharedScreen? screen;
+  final bool ai, together;
 
-  String get id => ai ? 'ai' : (screen ? 'screen/${person!.id}' : person!.id);
+  String get id => together ? 'together' : (ai ? 'ai' : (screen != null ? 'screen/${screen!.id}' : person!.id));
+
+  /// Something that is shown to everyone: a screen, a window, the doc or the mind map.
+  bool get shown => together || screen != null;
+}
+
+/// Whether [id] is the id of something shown (see [_Spot.shown]), not of a person.
+bool _isShown(String? id) => id == 'together' || (id?.startsWith('screen/') ?? false);
+
+/// [n] tiles of the same size in [cols] columns. A last row that is not full sits in the middle.
+List<Rect> _evenGrid(Size size, int n, int cols) {
+  final rows = (n / cols).ceil();
+  final w = (size.width - _gap * (cols - 1)) / cols;
+  final h = (size.height - _gap * (rows - 1)) / rows;
+  final out = <Rect>[];
+  for (var i = 0; i < n; i++) {
+    final row = i ~/ cols;
+    final inRow = row == rows - 1 ? n - row * cols : cols;
+    final left = (size.width - (inRow * w + (inRow - 1) * _gap)) / 2;
+    out.add(Rect.fromLTWH(left + (i % cols) * (w + _gap), row * (h + _gap), w, h));
+  }
+  return out;
+}
+
+/// Where [count] shown screens go when they share one place at the same size. Pure, so it can be tested.
+///
+/// Every number of columns is tried, and the one that shows a 16:10 picture largest wins. So two screens are
+/// stacked or stand side by side, and three or four make a grid of two by two (in a very wide or very tall
+/// place they stand in one row or one column).
+List<Rect> layoutShownTiles(Size size, int count) {
+  if (count <= 0) return const [];
+  var best = 1, bestWidth = -1.0;
+  for (var cols = 1; cols <= count; cols++) {
+    final rows = (count / cols).ceil();
+    final w = (size.width - _gap * (cols - 1)) / cols;
+    final h = (size.height - _gap * (rows - 1)) / rows;
+    // How wide the picture is in a tile of this size.
+    final picture = math.min(w, h * _screenShape);
+    if (picture > bestWidth + .01) (best, bestWidth) = (cols, picture);
+  }
+  return _evenGrid(size, count, best);
 }
 
 /// Where each tile goes. Pure, so it can be tested.
 ///
 /// With [main] one tile is large and the rest stand in a column on the
-/// right. Without it the tiles fill an even grid; a last row that is not
+/// right. With two or more in [sameSize] these share the large place (see
+/// [layoutShownTiles]); with nothing left for the column they take the whole
+/// stage. Without both the tiles fill an even grid; a last row that is not
 /// full sits in the middle.
-Map<String, Rect> layoutCallTiles(Size size, List<String> ids, {String? main}) {
+Map<String, Rect> layoutCallTiles(Size size, List<String> ids, {String? main, List<String> sameSize = const []}) {
   if (ids.isEmpty) return const {};
-  if (main != null && ids.length > 1 && ids.contains(main)) {
+  final together = [
+    for (final id in sameSize)
+      if (ids.contains(id)) id,
+  ];
+  // What is in the large place: the one large tile, or the ones that share it.
+  final large = main != null && ids.contains(main) ? [main] : (together.length > 1 ? together : const <String>[]);
+  if (ids.length > 1 && large.isNotEmpty) {
     final sideW = (size.width - _gap) / 4;
-    final bigW = size.width - _gap - sideW;
     final rest = [
       for (final id in ids)
-        if (id != main) id,
+        if (!large.contains(id)) id,
     ];
+    final bigW = rest.isEmpty ? size.width : size.width - _gap - sideW;
     final rows = math.max(rest.length, 3);
     final h = (size.height - _gap * (rows - 1)) / rows;
-    return {main: Rect.fromLTWH(0, 0, bigW, size.height), for (var i = 0; i < rest.length; i++) rest[i]: Rect.fromLTWH(bigW + _gap, i * (h + _gap), sideW, h)};
+    final places = layoutShownTiles(Size(bigW, size.height), large.length);
+    return {
+      for (var i = 0; i < large.length; i++) large[i]: places[i],
+      for (var i = 0; i < rest.length; i++) rest[i]: Rect.fromLTWH(bigW + _gap, i * (h + _gap), sideW, h),
+    };
   }
   final n = ids.length;
-  final cols = n <= 1 ? 1 : (n <= 4 ? 2 : 3);
-  final rows = (n / cols).ceil();
-  final w = (size.width - _gap * (cols - 1)) / cols;
-  final h = (size.height - _gap * (rows - 1)) / rows;
-  final out = <String, Rect>{};
-  for (var i = 0; i < n; i++) {
-    final row = i ~/ cols;
-    final inRow = row == rows - 1 ? n - row * cols : cols;
-    final left = (size.width - (inRow * w + (inRow - 1) * _gap)) / 2;
-    out[ids[i]] = Rect.fromLTWH(left + (i % cols) * (w + _gap), row * (h + _gap), w, h);
-  }
-  return out;
+  final places = _evenGrid(size, n, n <= 1 ? 1 : (n <= 4 ? 2 : 3));
+  return {for (var i = 0; i < n; i++) ids[i]: places[i]};
 }
 
 /// The tiles of everyone in the call, with my own small picture on top.
 class CallStage extends StatefulWidget {
-  const CallStage({super.key, required this.session, required this.snapshot, required this.speakerView, required this.aiTile, this.inviteCode, this.onCopyInvite, this.onCopyGuestLink});
+  const CallStage({
+    super.key,
+    required this.session,
+    required this.snapshot,
+    required this.speakerView,
+    required this.aiTile,
+    this.onCopyInvite,
+    this.together,
+    this.overScreen,
+    this.backCount = 0,
+  });
 
   final CallSession session;
   final CallSnapshot snapshot;
@@ -88,12 +164,22 @@ class CallStage extends StatefulWidget {
   /// Shows the "Wren AI, taking notes" tile.
   final bool aiTile;
 
-  /// Shown with a copy button while I am alone in the call.
-  final String? inviteCode;
+  /// "Copy invitation", shown while I am alone in the call. Copies the
+  /// message that tells people how to join. Null where nobody can be invited.
   final Future<bool> Function()? onCopyInvite;
 
-  /// Null where there are no guest links.
-  final Future<bool> Function()? onCopyGuestLink;
+  /// The doc or mind map that is open for everyone. It gets the large place,
+  /// alone or together with the shown screens.
+  final Widget? together;
+
+  /// What lies over a shown screen in the large place: the controls to ask
+  /// for the mouse, and the mouse itself. It keeps [stageButtonRoom] at the
+  /// top left free.
+  final Widget? Function(SharedScreen screen)? overScreen;
+
+  /// Goes up by one each time the user asks with the keyboard (Esc) to have
+  /// everything back at its normal size.
+  final int backCount;
 
   @override
   State<CallStage> createState() => _CallStageState();
@@ -103,19 +189,63 @@ class _CallStageState extends State<CallStage> {
   /// The person in the large tile of the speaker view: whoever spoke last.
   String? _mainId;
 
+  /// What the user made large: a screen that was enlarged, or a small tile
+  /// that was clicked. Null: the stage picks, and everything has its normal
+  /// size.
+  String? _picked;
+
+  /// The screens of the others (and the doc or map) that were there before,
+  /// to see when a new one comes.
+  Set<String> _shownBefore = const {};
+
+  /// Runs for a moment after the user changed what is large. The second click
+  /// of a double-click lands on whatever moved under the mouse, and must not
+  /// change it again.
+  Timer? _justPicked;
+
   @override
   void initState() {
     super.initState();
+    _shownBefore = _shownThings();
     _follow();
   }
+
+  @override
+  void dispose() {
+    _justPicked?.cancel();
+    super.dispose();
+  }
+
+  Set<String> _shownThings() => {
+    for (final s in widget.snapshot.screens)
+      if (!s.mine) 'screen/${s.id}',
+    if (widget.together != null) 'together',
+  };
 
   @override
   void didUpdateWidget(CallStage old) {
     super.didUpdateWidget(old);
+    if (old.speakerView != widget.speakerView || old.backCount != widget.backCount) _picked = null;
     _follow();
   }
 
+  /// Makes [id] large. Null puts everything back to its normal size.
+  void _pick(String? id) {
+    if (_justPicked?.isActive ?? false) return;
+    _justPicked = Timer(kDoubleTapTimeout, () {});
+    setState(() => _picked = id);
+  }
+
   void _follow() {
+    final now = _shownThings();
+    // What the user enlarged is not shown any more: back to normal size.
+    final all = {...now, for (final s in widget.snapshot.screens) 'screen/${s.id}'};
+    if (_isShown(_picked) && !all.contains(_picked)) _picked = null;
+    // A new screen never takes the place of a screen the user enlarged: there
+    // it shows up as a small tile. Only a person who was made large gives way.
+    if (now.difference(_shownBefore).isNotEmpty && !_isShown(_picked)) _picked = null;
+    _shownBefore = now;
+
     final others = widget.snapshot.others;
     final talking = others.where((p) => p.speaking).firstOrNull;
     if (talking != null) {
@@ -130,32 +260,61 @@ class _CallStageState extends State<CallStage> {
     final snap = widget.snapshot;
     final me = snap.me;
     final others = snap.others;
-    final sharer = others.where((p) => p.screenSharing).firstOrNull ?? (me != null && me.screenSharing ? me : null);
-    final alone = others.isEmpty && sharer == null;
+    // The others' screens first: mine is on my own desk already.
+    final screens = [...snap.screens.where((s) => !s.mine), ...snap.screens.where((s) => s.mine)];
+    final together = widget.together != null;
+    final showing = screens.isNotEmpty || together;
+    final alone = others.isEmpty && !showing;
+
+    // A shown screen, a doc or a mind map is used right to its edges. Then my
+    // own picture stands in the column with the others, not on top of it.
+    final inColumn = showing && others.isNotEmpty && me != null;
 
     // At most nine tiles. Past that the picture gets too small to be useful.
     final spots = <_Spot>[
-      if (sharer != null) _Spot.screen(sharer),
+      if (together) const _Spot.together(),
+      for (final s in screens) _Spot.screen(s),
       if (alone && me != null) _Spot.person(me),
       for (final p in others) _Spot.person(p),
       if (widget.aiTile && !alone) const _Spot.ai(),
     ].take(9).toList();
+    if (inColumn) spots.add(_Spot.person(me));
 
-    final speaker = spots.length > 1 && (widget.speakerView || sharer != null);
-    final main = !speaker ? null : (sharer != null ? spots.first.id : (_mainId ?? spots.first.id));
+    final picked = spots.any((s) => s.id == _picked) ? _picked : null;
+    final speaker = spots.length > 1 && (widget.speakerView || showing || picked != null);
+    // Everything that is shown: the doc or mind map, then the screens.
+    final things = [
+      for (final s in spots)
+        if (s.shown) s.id,
+    ];
+    // Normal size: with two or more shown and none made large, they share the
+    // large place. More than fit there stand in the column, to be clicked.
+    final sameSize = picked == null && things.length > 1 ? things.take(_mostSameSize).toList() : const <String>[];
+    final main = !speaker || sameSize.isNotEmpty
+        ? null
+        : (picked ?? (showing ? spots.first.id : (_mainId ?? spots.first.id)));
+    final large = main == null ? sameSize : [main];
     final shown = speaker
         ? [
             for (final s in spots)
-              if (s.id == main) s,
-            ...spots.where((s) => s.id != main).take(4),
+              if (large.contains(s.id)) s,
+            ...spots.where((s) => !large.contains(s.id) && s.person?.isMe != true).take(4),
+            for (final s in spots)
+              if (!large.contains(s.id) && s.person?.isMe == true) s,
           ]
         : spots;
+    // Null: no button. False: "Enlarge". True: "Back to normal size".
+    bool? enlarged(_Spot s) {
+      if (sameSize.contains(s.id)) return false;
+      return s.shown && s.id == picked && things.length > 1 ? true : null;
+    }
 
     return LayoutBuilder(
       builder: (context, box) {
         final size = box.biggest;
-        final rects = layoutCallTiles(size, [for (final s in shown) s.id], main: main);
-        final selfRight = speaker ? (size.width - _gap) / 4 + _gap + 12 : 12.0;
+        final rects = layoutCallTiles(size, [for (final s in shown) s.id], main: main, sameSize: sameSize);
+        // My own picture floats left of the column, when there is one.
+        final selfRight = speaker && shown.length > large.length ? (size.width - _gap) / 4 + _gap + 12 : 12.0;
         // My own picture gets smaller with the stage. When it would still sit
         // on the face of the tile under it, it shrinks until it is clear of
         // the face at the side or below it, but never under 96 wide.
@@ -164,14 +323,14 @@ class _CallStageState extends State<CallStage> {
         final underId = rects.keys.where((id) => rects[id]!.contains(anchor)).firstOrNull;
         if (underId != null) {
           final under = rects[underId]!;
-          final face = _faceSize(under.size, !speaker ? 96 : (underId == main ? 136 : 80)) / 2;
+          final face = _faceSize(under.size, !speaker ? 96 : (large.contains(underId) ? 136 : 80)) / 2;
           final besideFace = under.width / 2 - face - 20;
           final belowFace = (under.height / 2 - face - 20) * 156 / 100;
           selfWidth = math.min(selfWidth, math.max(96.0, math.max(besideFace, belowFace)));
         }
         final selfHeight = selfWidth * 100 / 156;
         final selfRect = Rect.fromLTWH(size.width - selfRight - selfWidth, size.height - 12 - selfHeight, selfWidth, selfHeight);
-        final showSelf = me != null && !alone;
+        final showSelf = me != null && !alone && !inColumn && !(together && others.isEmpty);
 
         // Still on the face at its smallest size: the faces get smaller.
         double? tightFace;
@@ -180,7 +339,7 @@ class _CallStageState extends State<CallStage> {
           final dx = math.max(0.0, selfRect.left - under.center.dx);
           final dy = math.max(0.0, selfRect.top - under.center.dy);
           final clear = (math.sqrt(dx * dx + dy * dy) - 8) * 2;
-          final normal = _faceSize(under.size, !speaker ? 96 : (underId == main ? 136 : 80));
+          final normal = _faceSize(under.size, !speaker ? 96 : (large.contains(underId) ? 136 : 80));
           if (normal > clear) tightFace = math.max(44.0, clear);
         }
 
@@ -196,7 +355,7 @@ class _CallStageState extends State<CallStage> {
             for (var i = 0; i < shown.length; i++)
               AnimatedPositioned.fromRect(
                 key: ValueKey(shown[i].id),
-                duration: const Duration(milliseconds: 420),
+                duration: _glide,
                 curve: WMotion.easeOut,
                 rect: rects[shown[i].id]!,
                 child:
@@ -204,21 +363,19 @@ class _CallStageState extends State<CallStage> {
                           context,
                           shown[i],
                           i,
-                          big: !speaker ? null : shown[i].id == main,
+                          big: !speaker ? null : large.contains(shown[i].id),
+                          enlarged: enlarged(shown[i]),
                           alone: alone,
                           labelInset: covered(rects[shown[i].id]!),
                           // In the grid all faces stay the same size.
                           face: !speaker || shown[i].id == underId ? tightFace : null,
                           shortLabel: rects[shown[i].id]!.width - 20 - covered(rects[shown[i].id]!) < 176,
-                        )
-                        .animate(delay: Duration(milliseconds: 40 + 60 * i))
-                        .fadeIn(duration: WMotion.rise, curve: WMotion.easeOut)
-                        .scaleXY(begin: .96, end: 1, duration: WMotion.rise, curve: WMotion.easeOut),
+                        ),
               ),
             if (showSelf)
               AnimatedPositioned(
                 key: const ValueKey('self'),
-                duration: const Duration(milliseconds: 420),
+                duration: _glide,
                 curve: WMotion.easeOut,
                 right: selfRight,
                 bottom: 12,
@@ -227,7 +384,7 @@ class _CallStageState extends State<CallStage> {
                   video: widget.session.videoFor(me.id),
                   width: selfWidth,
                   height: selfHeight,
-                ).animate(delay: const Duration(milliseconds: 300)).fadeIn(duration: WMotion.rise, curve: WMotion.easeOut).scaleXY(begin: .96, end: 1, duration: WMotion.rise, curve: WMotion.easeOut),
+                ),
               ),
           ],
         );
@@ -235,7 +392,71 @@ class _CallStageState extends State<CallStage> {
     );
   }
 
-  Widget _tile(BuildContext context, _Spot spot, int index, {required bool? big, required bool alone, double labelInset = 0, double? face, bool shortLabel = false}) {
+  /// A small tile is clicked to make it large; the large one is clicked to
+  /// let the stage pick again.
+  ///
+  /// A shown screen in the large place is not clicked: the clicks may be for
+  /// what lies over it. With other things shown next to it ([enlarged] is
+  /// not null) it has a button at its top left, and a double-click does the
+  /// same: "Enlarge", or "Back to normal size".
+  Widget _tile(
+    BuildContext context,
+    _Spot spot,
+    int index, {
+    required bool? big,
+    required bool? enlarged,
+    required bool alone,
+    double labelInset = 0,
+    double? face,
+    bool shortLabel = false,
+  }) {
+    final resize = enlarged == null ? null : () => _pick(enlarged ? null : spot.id);
+    // The doc or mind map has a bar of its own, and shows the button there.
+    if (spot.together && big != false) return StageResize(enlarged: enlarged, onTap: resize, child: widget.together!);
+    final tile = _drawn(
+      context,
+      spot,
+      index,
+      big: big,
+      alone: alone,
+      labelInset: labelInset,
+      face: face,
+      shortLabel: shortLabel,
+    );
+    if (alone || widget.snapshot.participants.length + widget.snapshot.screens.length < 3 && widget.together == null) return tile;
+    final over = big != false && spot.screen != null ? widget.overScreen?.call(spot.screen!) : null;
+    if (over != null || resize != null) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          // Under what lies over the screen: a double-click that is meant for the other computer stays there.
+          GestureDetector(onDoubleTap: resize, child: tile),
+          ?over,
+          if (resize != null) Positioned(left: 10, top: 10, child: ResizeButton(enlarged: enlarged!, onTap: resize)),
+        ],
+      );
+    }
+    if (big != false && spot.id != _picked && big != null) return tile;
+    if (big ?? false) return Pressable(onTap: () => _pick(null), pressScale: 1, radius: 16, label: 'Back to everyone', builder: (context, s) => tile);
+    return Pressable(
+      onTap: () => _pick(spot.id),
+      pressScale: .99,
+      radius: 16,
+      label: 'Make this large',
+      builder: (context, s) => tile,
+    );
+  }
+
+  Widget _drawn(
+    BuildContext context,
+    _Spot spot,
+    int index, {
+    required bool? big,
+    required bool alone,
+    double labelInset = 0,
+    double? face,
+    bool shortLabel = false,
+  }) {
     final p = spot.person;
     final avatar = face ?? (big == null ? 96.0 : (big ? 136.0 : 80.0));
     if (spot.ai) {
@@ -249,18 +470,18 @@ class _CallStageState extends State<CallStage> {
         labelInset: labelInset,
       );
     }
-    if (spot.screen) {
-      final mine = p!.isMe;
+    if (spot.together) return CallTile(name: '', label: 'What you work on together', variant: index, avatarSize: avatar, labelInset: labelInset, screenIcon: true);
+    if (spot.screen case final screen?) {
       return CallTile(
-        name: p.name,
-        label: mine ? 'Your screen' : '${p.name.split(' ').first}\'s screen${p.guest ? ' (guest)' : ''}',
+        name: screen.ownerName,
+        label: screen.label,
         variant: index,
         avatarSize: avatar,
         labelInset: labelInset,
         screenIcon: true,
         // My own screen is not drawn here: it would show this window inside itself.
-        video: mine ? null : widget.session.videoFor(p.id, screen: true),
-        note: mine ? 'You are sharing your screen.' : null,
+        video: screen.mine ? null : widget.session.videoOfScreen(screen.id),
+        note: screen.mine ? (big == false ? null : 'You are sharing your ${screen.whole ? 'screen' : 'window'}.') : null,
       );
     }
     return CallTile(
@@ -275,9 +496,66 @@ class _CallStageState extends State<CallStage> {
       handRaised: p.handRaised,
       video: widget.session.videoFor(p.id),
       note: alone ? 'No one else is here yet.' : null,
-      action: alone && widget.inviteCode != null && widget.onCopyInvite != null ? 'Copy the code ${widget.inviteCode}' : null,
+      action: alone && widget.onCopyInvite != null ? 'Copy invitation' : null,
       onAction: widget.onCopyInvite,
-      guestAction: alone ? widget.onCopyGuestLink : null,
+    );
+  }
+}
+
+/// Tells what is drawn in the large place whether it can be made large or put
+/// back. A doc or a mind map has a bar of its own, and shows the
+/// [ResizeButton] there.
+class StageResize extends InheritedWidget {
+  const StageResize({super.key, required this.enlarged, required this.onTap, required super.child});
+
+  /// False: it has its normal size, next to other shown things. True: it was
+  /// made large. Null: it is the only thing shown, so there is no button.
+  final bool? enlarged;
+  final VoidCallback? onTap;
+
+  static StageResize? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<StageResize>();
+
+  @override
+  bool updateShouldNotify(StageResize old) => old.enlarged != enlarged;
+}
+
+/// The button that makes a shown thing large, or puts it back to its normal
+/// size. It keeps its place and its size: only the sign changes.
+///
+/// On a picture it is a dark chip with a white sign, so it reads on a white
+/// screen and on a black one. In a bar (not [onPicture]) it has the colours
+/// of the other buttons there.
+class ResizeButton extends StatelessWidget {
+  const ResizeButton({super.key, required this.enlarged, required this.onTap, this.onPicture = true});
+  final bool enlarged, onPicture;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.wt;
+    final label = enlarged ? 'Back to normal size' : 'Enlarge';
+    final side = onPicture ? 28.0 : 26.0;
+    return Tooltip(
+      message: label,
+      waitDuration: const Duration(milliseconds: 600),
+      child: Pressable(
+        onTap: onTap,
+        radius: onPicture ? 8 : 7,
+        label: label,
+        builder: (context, s) => AnimatedContainer(
+          duration: WMotion.fast,
+          width: side,
+          height: side,
+          decoration: BoxDecoration(
+            color: onPicture
+                ? (s.pressed ? _chipPressed : (s.hovered ? _chipHover : _chipFill))
+                : (s.pressed ? t.f4 : (s.hovered ? t.f3 : t.f2)),
+            borderRadius: BorderRadius.circular(onPicture ? 8 : 7),
+            border: onPicture ? Border.all(color: _rim, width: .5) : null,
+          ),
+          child: Icon(enlarged ? WIcons.minimize : WIcons.maximize, size: 15, color: onPicture ? Colors.white : t.tx),
+        ),
+      ),
     );
   }
 }
@@ -289,10 +567,11 @@ BoxDecoration _ground(List<Color> colors, double radius) => BoxDecoration(
 );
 
 /// How large the round face in a tile is. Smaller in small tiles, so it
-/// always stays inside.
+/// always stays inside, and above the name.
 double _faceSize(Size tile, double wanted, {bool withNote = false}) {
   final room = math.min(tile.width, tile.height - (withNote ? 70 : 0));
-  return math.max(28.0, math.min(wanted, room * .52));
+  final overName = withNote ? wanted : math.max(36.0, tile.height - 80);
+  return math.max(28.0, math.min(math.min(wanted, overName), room * .52));
 }
 
 /// The soft light at the top of a tile.
@@ -326,7 +605,6 @@ class CallTile extends StatelessWidget {
     this.note,
     this.action,
     this.onAction,
-    this.guestAction,
   });
 
   final String name;
@@ -344,11 +622,10 @@ class CallTile extends StatelessWidget {
 
   /// A line under the avatar, like "No one else is here yet."
   final String? note;
+
+  /// A copy button under the note, and what it copies. True when it did.
   final String? action;
   final Future<bool> Function()? onAction;
-
-  /// Copies the link for people without Wren.
-  final Future<bool> Function()? guestAction;
 
   @override
   Widget build(BuildContext context) {
@@ -365,9 +642,7 @@ class CallTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         child: LayoutBuilder(
           builder: (context, box) {
-            // The second button needs room of its own.
-            final forFace = Size(box.maxWidth, box.maxHeight - (guestAction == null ? 0 : 36));
-            final size = _faceSize(forFace, avatarSize, withNote: note != null);
+            final size = _faceSize(Size(box.maxWidth, box.maxHeight), avatarSize, withNote: note != null);
             return Stack(
               fit: StackFit.expand,
               children: [
@@ -397,13 +672,6 @@ class CallTile extends StatelessWidget {
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 16),
                             child: _TileButton(label: action!, onTap: onAction),
-                          ),
-                        ],
-                        if (guestAction != null) ...[
-                          const SizedBox(height: 8),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: _TileButton(label: 'Copy guest link', icon: WIcons.link, onTap: guestAction),
                           ),
                         ],
                       ],
@@ -614,9 +882,8 @@ class _HandBadge extends StatelessWidget {
 /// Copies something, and says "Copied" for a moment when it did. It keeps its
 /// size, so nothing jumps.
 class _TileButton extends StatefulWidget {
-  const _TileButton({required this.label, this.icon = WIcons.copy, this.onTap});
+  const _TileButton({required this.label, this.onTap});
   final String label;
-  final IconData icon;
 
   /// True when it was copied.
   final Future<bool> Function()? onTap;
@@ -662,7 +929,7 @@ class _TileButtonState extends State<_TileButton> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(widget.icon, size: 14, color: Colors.white),
+                  const Icon(WIcons.copy, size: 14, color: Colors.white),
                   const SizedBox(width: 7),
                   Flexible(
                     child: Text(widget.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _style),

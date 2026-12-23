@@ -22,6 +22,9 @@ class FakeProbe implements AiProbe {
   Future<void> checkVoiceKey(String key) async {
     if (key != 'voice-key') throw const AiSetupProblem('ElevenLabs said the key is wrong.');
   }
+
+  @override
+  Future<void> tryModel(String baseUrl, String? key, String model) async {}
 }
 
 const _fast = Duration(milliseconds: 20);
@@ -160,13 +163,26 @@ void main() {
 
     await tester.tap(find.text('Add key').first);
     await _wait(tester, 400);
+    await tester.tap(find.text('Provider'));
+    await _wait(tester, 400);
+    await tester.tap(find.text('Other (web address)'));
+    await _wait(tester, 400);
     await tester.enterText(find.byType(TextField).at(0), 'https://ai.example.com/v1/');
     await tester.enterText(find.byType(TextField).at(1), 'bad');
-    await tester.tap(find.text('Save'));
+    await _wait(tester, 1000);
+    expect(find.text('The service said the key is wrong.'), findsNothing, reason: 'a typed address is asked only after a click');
+    await tester.tap(find.text('Get models'));
     await _wait(tester, 400);
     expect(find.text('The service said the key is wrong.'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).at(1), 'good-key');
+    await _wait(tester, 100);
+    await tester.tap(find.text('Get models'));
+    await _wait(tester, 400);
+    await tester.tap(find.text('Model'));
+    await _wait(tester, 400);
+    await tester.tap(find.text('model-a'));
+    await _wait(tester, 400);
     await tester.tap(find.text('Save'));
     await _wait(tester, 600);
     expect(find.text('Added'), findsOneWidget);
@@ -179,6 +195,7 @@ void main() {
     await tester.tap(find.text('Add key'));
     await _wait(tester, 400);
     await tester.enterText(find.byType(TextField).first, 'voice-key');
+    await _wait(tester, 100);
     await tester.tap(find.text('Save'));
     await _wait(tester, 600);
     expect(find.text('Added'), findsNWidgets(2));

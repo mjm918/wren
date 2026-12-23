@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
@@ -16,12 +15,20 @@ import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
+import 'call_chat.dart';
 import 'call_models.dart';
+import 'call_more.dart';
 import 'call_stage.dart';
+import 'call_together.dart';
 import 'guests_state.dart';
 import 'guests_ui.dart';
+import 'leave_call.dart';
 import 'meetings_state.dart';
 import 'notes_panel.dart';
+import 'recording_signs.dart';
+import 'remote_control.dart';
+import 'screen_picker.dart';
+import 'together_view.dart';
 
 /// The live call: tiles, captions, the round controls and the AI notes.
 ///
@@ -42,20 +49,32 @@ class CallView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final picked = ref.watch(callNotesOpenProvider);
+    final chat = ref.watch(callChatOpenProvider);
 
     return ValueListenableBuilder<CallSnapshot>(
       valueListenable: call.session.state,
       builder: (context, snap, _) => LayoutBuilder(
         builder: (context, box) {
           final wide = box.maxWidth >= _minStage + _panel;
-          final notes = picked ?? box.maxWidth >= _roomyStage + _panel;
-          void toggle() => ref.set(callNotesOpenProvider, !notes);
+          // One panel at a time: the chat takes the place of the notes.
+          final notes = !chat && (picked ?? box.maxWidth >= _roomyStage + _panel);
+          void toggle() {
+            ref.set(callChatOpenProvider, false);
+            ref.set(callNotesOpenProvider, !notes);
+          }
+
+          void toggleChat() => ref.set(callChatOpenProvider, !chat);
 
           Widget panel({required bool floating}) => Padding(
             padding: const EdgeInsets.fromLTRB(0, 8, 8, 8),
             child: SizedBox(
               width: _panel - 8,
-              child: NotesPanel(call: call, snapshot: snap, floating: floating, onClose: toggle),
+              child: chat
+                  ? CallChatPanel(floating: floating, onClose: toggleChat)
+                  : Watched(
+                      watched: callNotesWatchedProvider,
+                      child: NotesPanel(call: call, snapshot: snap, floating: floating, onClose: toggle),
+                    ),
             ),
           );
 
@@ -64,25 +83,26 @@ class CallView extends ConsumerWidget {
               Row(
                 children: [
                   Expanded(
-                    child: _Main(call: call, snap: snap, notesOpen: notes, onToggleNotes: toggle),
+                    child: _Main(call: call, snap: snap, notesOpen: notes, onToggleNotes: toggle, chatOpen: chat, onToggleChat: toggleChat),
                   ),
                   if (wide)
                     AnimatedSize(
                       duration: const Duration(milliseconds: 320),
                       curve: WMotion.easeOut,
                       alignment: Alignment.centerLeft,
-                      child: notes ? panel(floating: false).rise() : const SizedBox(width: 0, height: double.infinity),
+                      child: notes || chat ? KeyedSubtree(key: ValueKey(chat), child: panel(floating: false)) : const SizedBox(width: 0, height: double.infinity),
                     ),
                 ],
               ),
-              if (!wide && notes)
+              if (!wide && (notes || chat))
                 Positioned(
+                  key: ValueKey(chat),
                   top: 0,
                   bottom: 0,
                   right: 0,
                   child: panel(
                     floating: true,
-                  ).animate().fadeIn(duration: const Duration(milliseconds: 180)).moveX(begin: 24, end: 0, duration: const Duration(milliseconds: 320), curve: WMotion.easeOut),
+                  ).animate().fadeIn(duration: const Duration(milliseconds: 90)).moveX(begin: 24, end: 0, duration: WMotion.open, curve: WMotion.easeOut),
                 ),
             ],
           );
@@ -93,18 +113,18 @@ class CallView extends ConsumerWidget {
 }
 
 class _Main extends ConsumerWidget {
-  const _Main({required this.call, required this.snap, required this.notesOpen, required this.onToggleNotes});
+  const _Main({required this.call, required this.snap, required this.notesOpen, required this.onToggleNotes, required this.chatOpen, required this.onToggleChat});
   final ActiveCall call;
   final CallSnapshot snap;
-  final bool notesOpen;
-  final VoidCallback onToggleNotes;
+  final bool notesOpen, chatOpen;
+  final VoidCallback onToggleNotes, onToggleChat;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final layout = ref.watch(callLayoutProvider);
     final captions = ref.watch(callCaptionsOnProvider);
     final ai = ref.watch(callAiProvider);
-    final code = call.meeting?.code;
+    final together = ref.watch(callTogetherProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -118,10 +138,11 @@ class _Main extends ConsumerWidget {
               session: call.session,
               snapshot: snap,
               speakerView: layout == 1,
-              aiTile: ai != null,
-              inviteCode: code,
-              onCopyInvite: code == null ? null : () => Clipboard.setData(ClipboardData(text: code)).then((_) => true),
-              onCopyGuestLink: ref.watch(callGuestsProvider.select((g) => g.possible)) ? () => copyGuestLink(ref) : null,
+              aiTile: notesOpen && (ai?.hasNotes ?? false) && (ai?.hasCaptions ?? false),
+              onCopyInvite: call.meeting == null ? null : () => copyCallInvitation(ref),
+              together: together == null || together.hidden ? null : TogetherView(key: ValueKey(together.id), together: together, session: call.session),
+              overScreen: (screen) => screen.mine ? null : ControlOverlay(screen: screen),
+              backCount: ref.watch(callStageBackProvider),
             ),
           ),
         ),
@@ -132,7 +153,7 @@ class _Main extends ConsumerWidget {
           child: captions
               ? Padding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                  child: _CaptionsBar(hasAi: ai != null, meId: snap.me?.id).rise(),
+                  child: _CaptionsBar(meId: snap.me?.id),
                 )
               : const SizedBox(width: double.infinity),
         ),
@@ -144,7 +165,7 @@ class _Main extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
           child: Center(
-            child: _Controls(call: call, snap: snap, captions: captions).rise(9),
+            child: _Controls(call: call, snap: snap, captions: captions, chatOpen: chatOpen, onToggleChat: onToggleChat),
           ),
         ),
       ],
@@ -171,6 +192,8 @@ class _Header extends ConsumerWidget {
     final t = context.wt;
     final n = snap.participants.length;
     final who = n == 1 ? 'Only you' : '$n people';
+    // Somebody else reads captions: then what I say is turned into text too.
+    final heard = ref.watch(callCaptionsRunningProvider) && !ref.watch(callCaptionsOnProvider) ? ', captions on' : '';
     return DragToMoveArea(
       child: SizedBox(
         height: 52,
@@ -191,6 +214,7 @@ class _Header extends ConsumerWidget {
                       Text(call.target.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.title),
                       Row(
                         children: [
+                          const RecordingSign(),
                           Icon(snap.encrypted ? WIcons.lock : WIcons.lockOpen, size: 11, color: snap.encrypted ? t.t2 : t.warn),
                           const SizedBox(width: 5),
                           Flexible(
@@ -198,7 +222,7 @@ class _Header extends ConsumerWidget {
                                 ? ShimmerText('Reconnecting…', style: t.caption)
                                 : _Since(
                                     startedAt: snap.startedAt,
-                                    lead: snap.encrypted ? '$who, encrypted' : '$who, not encrypted',
+                                    lead: '$who, ${snap.encrypted ? 'encrypted' : 'not encrypted'}$heard',
                                     style: t.caption.copyWith(color: snap.encrypted ? t.t2 : t.warn),
                                   ),
                           ),
@@ -215,7 +239,7 @@ class _Header extends ConsumerWidget {
                 const SizedBox(width: 14),
                 if (call.meeting case final meeting?) ...[InviteButton(code: meeting.code, small: box.maxWidth < 700), const SizedBox(width: 10)],
                 WButton(label: 'AI notes', icon: WIcons.sparkle, primary: notesOpen, onTap: onToggleNotes),
-                if (box.maxWidth >= 560) ...[const SizedBox(width: 10), WButton(label: 'Leave', danger: true, onTap: () => ref.read(activeCallProvider.notifier).leave())],
+                if (box.maxWidth >= 560) ...[const SizedBox(width: 10), WButton(label: 'Leave', danger: true, onTap: () => unawaited(askToLeave(context, ref)))],
               ],
             ),
           ),
@@ -279,20 +303,25 @@ class _Problem extends StatelessWidget {
           ),
         ),
       ],
-    ).rise();
+    );
   }
 }
 
-/// What is being said, as text. Without AI it says calmly what is missing.
+/// What is being said, as text. When it cannot, it says calmly why.
 class _CaptionsBar extends ConsumerWidget {
-  const _CaptionsBar({required this.hasAi, this.meId});
-  final bool hasAi;
+  const _CaptionsBar({this.meId});
   final String? meId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.wt;
-    if (!hasAi) {
+    final ai = ref.watch(callAiProvider);
+    final line = ref.watch(callLiveAiProvider.select((s) => s.caption));
+    final problem = ref.watch(callLiveAiProvider.select((s) => s.problem));
+    // A teammate's device may write the captions when this one has no key.
+    final running = ref.watch(callCaptionsRunningProvider);
+    final missing = !(ai?.hasCaptions ?? false) && line == null && !running;
+    if (missing || problem != null) {
       return GlassPanel(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         child: Row(
@@ -313,12 +342,12 @@ class _CaptionsBar extends ConsumerWidget {
                       ),
                       const SizedBox(width: 8),
                       Flexible(
-                        child: Text('Needs a voice key', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption),
+                        child: Text(missing ? 'Needs a voice key' : 'Not working right now', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption),
                       ),
                     ],
                   ),
                   Text(
-                    'Add a voice key in Settings and what people say shows up here as text.',
+                    missing ? 'Add a voice key in Settings and what people say shows up here as text.' : problem!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: t.body.copyWith(color: t.t2),
@@ -331,9 +360,8 @@ class _CaptionsBar extends ConsumerWidget {
       );
     }
 
-    final line = ref.watch(callLiveAiProvider.select((s) => s.caption));
     // The name comes from the AI that is set up, never from this screen.
-    final by = ref.watch(callAiProvider)?.captionsBy.trim() ?? '';
+    final by = ai?.captionsBy.trim() ?? '';
     return GlassPanel(
       padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
       child: Row(
@@ -398,8 +426,8 @@ class _CaptionsBar extends ConsumerWidget {
               ],
             ),
           ),
-          const SizedBox(width: 12),
-          const _LanguageButton(),
+          // Another language needs an AI to translate.
+          if (ai?.hasNotes ?? false) ...[const SizedBox(width: 12), const _LanguageButton()],
         ],
       ),
     );
@@ -458,7 +486,7 @@ class _LanguageButtonState extends ConsumerState<_LanguageButton> {
                                       },
                                       selected: l == language,
                                       builder: (context, s) => AnimatedContainer(
-                                        duration: const Duration(milliseconds: 120),
+                                        duration: WMotion.fast,
                                         height: 30,
                                         padding: const EdgeInsets.symmetric(horizontal: 9),
                                         decoration: BoxDecoration(color: s.hovered ? t.f2 : Colors.transparent, borderRadius: BorderRadius.circular(7)),
@@ -478,8 +506,8 @@ class _LanguageButtonState extends ConsumerState<_LanguageButton> {
                           ),
                         )
                         .animate()
-                        .fadeIn(duration: const Duration(milliseconds: 140))
-                        .scaleXY(begin: .94, end: 1, duration: const Duration(milliseconds: 300), curve: WMotion.spring, alignment: Alignment.bottomRight),
+                        .fadeIn(duration: const Duration(milliseconds: 90))
+                        .scaleXY(begin: .94, end: 1, duration: WMotion.open, curve: WMotion.spring, alignment: Alignment.bottomRight),
               ),
             ),
           ],
@@ -499,10 +527,11 @@ class _LanguageButtonState extends ConsumerState<_LanguageButton> {
 
 /// The round buttons at the bottom.
 class _Controls extends ConsumerWidget {
-  const _Controls({required this.call, required this.snap, required this.captions});
+  const _Controls({required this.call, required this.snap, required this.captions, required this.chatOpen, required this.onToggleChat});
   final ActiveCall call;
   final CallSnapshot snap;
-  final bool captions;
+  final bool captions, chatOpen;
+  final VoidCallback onToggleChat;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -525,9 +554,9 @@ class _Controls extends ConsumerWidget {
           const SizedBox(width: 10),
           _RoundButton(
             icon: WIcons.screenShare,
-            label: sharing ? 'Stop sharing your screen' : 'Share your screen',
+            label: sharing ? 'You are sharing' : 'Share your screen',
             look: sharing ? _Look.active : _Look.plain,
-            onTap: () => s.setScreenShare(!sharing),
+            onTapAt: (at) => unawaited(sharing ? screenMenu(context, at, s) : pickScreens(context, s)),
           ),
           const SizedBox(width: 10),
           _RoundButton(
@@ -538,8 +567,12 @@ class _Controls extends ConsumerWidget {
           ),
           const SizedBox(width: 10),
           _RoundButton(icon: WIcons.hand, label: hand ? 'Lower your hand' : 'Raise your hand', look: hand ? _Look.active : _Look.plain, onTap: () => s.setHandRaised(!hand)),
+          const SizedBox(width: 10),
+          _RoundButton(icon: WIcons.messageSquare, label: chatOpen ? 'Close chat' : 'Chat', look: chatOpen ? _Look.active : _Look.plain, count: ref.watch(callChatProvider.select((c) => c.unread)), onTap: onToggleChat),
+          const SizedBox(width: 10),
+          _RoundButton(icon: WIcons.ellipsis, label: 'More', look: _Look.plain, onTapAt: (at) => unawaited(callMoreMenu(context, ref, at))),
           Container(width: 1, height: 24, margin: const EdgeInsets.symmetric(horizontal: 12), color: t.line2),
-          _RoundButton(icon: WIcons.phone, label: 'Leave the meeting', look: _Look.end, turn: .375, onTap: () => ref.read(activeCallProvider.notifier).leave()),
+          _RoundButton(icon: WIcons.phone, label: 'Leave the meeting', look: _Look.end, turn: .375, onTap: () => unawaited(askToLeave(context, ref))),
         ],
       ),
     );
@@ -549,11 +582,17 @@ class _Controls extends ConsumerWidget {
 enum _Look { plain, off, active, end }
 
 class _RoundButton extends StatelessWidget {
-  const _RoundButton({required this.icon, required this.label, required this.look, required this.onTap, this.turn = 0});
+  const _RoundButton({required this.icon, required this.label, required this.look, this.onTap, this.onTapAt, this.turn = 0, this.count = 0});
   final IconData icon;
   final String label;
   final _Look look;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+
+  /// Like [onTap], with the place of the button, to open a menu there.
+  final void Function(Rect at)? onTapAt;
+
+  /// How many things wait behind this button. 0 shows nothing.
+  final int count;
 
   /// Turns the glyph, in full turns. The hang-up glyph is a phone on its side.
   final double turn;
@@ -565,11 +604,16 @@ class _RoundButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.wt;
-    return Tooltip(
+    final button = Tooltip(
       message: label,
       waitDuration: const Duration(milliseconds: 600),
       child: Pressable(
-        onTap: onTap,
+        onTap:
+            onTap ??
+            () {
+              final box = context.findRenderObject()! as RenderBox;
+              onTapAt?.call(box.localToGlobal(Offset.zero) & box.size);
+            },
         pressScale: .9,
         radius: 22,
         label: label,
@@ -599,6 +643,33 @@ class _RoundButton extends StatelessWidget {
           );
         },
       ),
+    );
+    if (count == 0) return button;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        button,
+        Positioned(right: -3, top: -3, child: IgnorePointer(child: CountMark(count))),
+      ],
+    );
+  }
+}
+
+/// A small number for things that are new, like unread messages.
+class CountMark extends StatelessWidget {
+  const CountMark(this.count, {super.key});
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.wt;
+    return Container(
+      height: 18,
+      constraints: const BoxConstraints(minWidth: 18),
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: t.accent, borderRadius: BorderRadius.circular(9)),
+      child: Text(count > 99 ? '99+' : '$count', style: const TextStyle(fontSize: 11, height: 1.1, fontWeight: FontWeight.w600, color: Colors.white)),
     );
   }
 }

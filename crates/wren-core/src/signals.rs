@@ -44,11 +44,14 @@ const KEEP_RECENT: Duration = Duration::from_secs(60);
 /// Biggest signal body. Signals are for small things.
 const MAX_BODY: usize = 16 * 1024;
 
+/// Whose signal it is: (room, type, sender, device).
+type SignalKey = (String, String, String, String);
+
 /// Signals that arrived on this device, for the watchers.
 pub(crate) struct Signals {
     tx: broadcast::Sender<Signal>,
     /// The latest signal per (room, type, sender, device).
-    recent: StdMutex<HashMap<(String, String, String, String), (Signal, Instant)>>,
+    recent: StdMutex<HashMap<SignalKey, (Signal, Instant)>>,
 }
 
 impl Signals {
@@ -82,7 +85,9 @@ impl Signals {
         let mut out: Vec<_> = recent
             .values()
             .filter(|(s, at)| {
-                at.elapsed() < KEEP_RECENT && s.room_id == room_id && s.event_type.starts_with(prefix)
+                at.elapsed() < KEEP_RECENT
+                    && s.room_id == room_id
+                    && s.event_type.starts_with(prefix)
             })
             .map(|(s, at)| (s.clone(), *at))
             .collect();
@@ -109,32 +114,36 @@ struct WireContent {
 pub(crate) fn listen(client: &Client, signals: Arc<Signals>) {
     let my_device = client.device_id().map(ToOwned::to_owned);
     let me = client.user_id().map(ToOwned::to_owned);
-    client.add_event_handler(move |raw: Raw<AnyToDeviceEvent>, info: Option<EncryptionInfo>| {
-        let signals = signals.clone();
-        let my_device = my_device.clone();
-        let me = me.clone();
-        async move {
-            let Some(info) = info else { return };
-            let Ok(wire) = raw.deserialize_as_unchecked::<Wire>() else {
-                return;
-            };
-            if !wire.event_type.starts_with(&format!("{NS}.")) || wire.content.body.get().len() > MAX_BODY {
-                return;
+    client.add_event_handler(
+        move |raw: Raw<AnyToDeviceEvent>, info: Option<EncryptionInfo>| {
+            let signals = signals.clone();
+            let my_device = my_device.clone();
+            let me = me.clone();
+            async move {
+                let Some(info) = info else { return };
+                let Ok(wire) = raw.deserialize_as_unchecked::<Wire>() else {
+                    return;
+                };
+                if !wire.event_type.starts_with(&format!("{NS}."))
+                    || wire.content.body.get().len() > MAX_BODY
+                {
+                    return;
+                }
+                let device: Option<OwnedDeviceId> = info.sender_device.clone();
+                if me.as_ref() == Some(&info.sender) && device.is_some() && device == my_device {
+                    return;
+                }
+                tracing::debug!(from = %info.sender, kind = %wire.event_type, "a signal arrived");
+                signals.arrived(Signal {
+                    room_id: wire.content.room_id,
+                    sender_id: info.sender.to_string(),
+                    sender_device: device.map(|d| d.to_string()).unwrap_or_default(),
+                    event_type: wire.event_type,
+                    content_json: wire.content.body.get().to_owned(),
+                });
             }
-            let device: Option<OwnedDeviceId> = info.sender_device.clone();
-            if me.as_ref() == Some(&info.sender) && device.is_some() && device == my_device {
-                return;
-            }
-            tracing::debug!(from = %info.sender, kind = %wire.event_type, "a signal arrived");
-            signals.arrived(Signal {
-                room_id: wire.content.room_id,
-                sender_id: info.sender.to_string(),
-                sender_device: device.map(|d| d.to_string()).unwrap_or_default(),
-                event_type: wire.event_type,
-                content_json: wire.content.body.get().to_owned(),
-            });
-        }
-    });
+        },
+    );
 }
 
 impl WrenCore {
@@ -144,24 +153,32 @@ impl WrenCore {
     /// `event_type` must be inside the Wren namespace, `content_json` must be
     /// JSON, at most 16 KB. Returns how many devices it was sent to. A device
     /// that cannot get it (no keys yet) is skipped.
-    pub async fn send_signal(&self, room_id: &str, event_type: &str, content_json: &str) -> Result<u32> {
+    pub async fn send_signal(
+        &self,
+        room_id: &str,
+        event_type: &str,
+        content_json: &str,
+    ) -> Result<u32> {
         crate::boxed(async move {
             let session = self.session()?;
             if !is_app_event_type(event_type) {
-                return Err(WrenError::invalid(format!("the type must start with \"{NS}\"")));
+                return Err(WrenError::invalid(format!(
+                    "the type must start with \"{NS}\""
+                )));
             }
             if content_json.len() > MAX_BODY {
                 return Err(WrenError::invalid("the signal is too big"));
             }
-            let body: Box<RawValue> =
-                serde_json::from_str(content_json).map_err(|e| WrenError::invalid(format!("not JSON: {e}")))?;
+            let body: Box<RawValue> = serde_json::from_str(content_json)
+                .map_err(|e| WrenError::invalid(format!("not JSON: {e}")))?;
             let room = session.room(room_id).await?;
             if room.state() != RoomState::Joined {
                 return Err(WrenError::not_found("the room"));
             }
             let content = serde_json::json!({ "room_id": room.room_id(), "body": body });
             let content: Raw<AnyToDeviceEventContent> = Raw::from_json(
-                serde_json::value::to_raw_value(&content).map_err(|e| WrenError::other(e.to_string()))?,
+                serde_json::value::to_raw_value(&content)
+                    .map_err(|e| WrenError::other(e.to_string()))?,
             );
 
             // People who just joined: make sure their devices are known.
@@ -172,7 +189,8 @@ impl WrenCore {
             for member in room.members(RoomMemberships::JOIN).await? {
                 let user: OwnedUserId = member.user_id().to_owned();
                 for device in encryption.get_user_devices(&user).await?.devices() {
-                    let mine = user == session.user_id && Some(device.device_id()) == my_device.as_deref();
+                    let mine =
+                        user == session.user_id && Some(device.device_id()) == my_device.as_deref();
                     if mine || device.is_deleted() || device.is_blacklisted() {
                         continue;
                     }
@@ -192,7 +210,11 @@ impl WrenCore {
                 )
                 .await?;
             if !failed.is_empty() {
-                tracing::debug!(failed = failed.len(), of = devices.len(), "a signal did not reach every device");
+                tracing::debug!(
+                    failed = failed.len(),
+                    of = devices.len(),
+                    "a signal did not reach every device"
+                );
             }
             Ok(u32::try_from(devices.len().saturating_sub(failed.len())).unwrap_or(u32::MAX))
         })
@@ -202,7 +224,11 @@ impl WrenCore {
     /// Signals of a room whose type starts with `type_prefix`, from people in
     /// the room. Starts with the last signal of each person from the past
     /// minute.
-    pub async fn watch_signals(&self, room_id: &str, type_prefix: &str) -> Result<WrenStream<Signal>> {
+    pub async fn watch_signals(
+        &self,
+        room_id: &str,
+        type_prefix: &str,
+    ) -> Result<WrenStream<Signal>> {
         crate::boxed(async move {
             let session = self.session()?;
             let prefix = check_prefix(type_prefix)?;
@@ -224,7 +250,8 @@ impl WrenCore {
                             Some(member) => member,
                             None => room.get_member(&user).await.ok()??,
                         };
-                        (*member.membership() == matrix_sdk::ruma::events::room::member::MembershipState::Join)
+                        (*member.membership()
+                            == matrix_sdk::ruma::events::room::member::MembershipState::Join)
                             .then_some(s)
                     }
                 };
@@ -266,6 +293,8 @@ fn check_prefix(type_prefix: &str) -> Result<String> {
     if is_app_event_type(prefix) {
         Ok(prefix.to_owned())
     } else {
-        Err(WrenError::invalid(format!("the type prefix must start with \"{NS}\"")))
+        Err(WrenError::invalid(format!(
+            "the type prefix must start with \"{NS}\""
+        )))
     }
 }

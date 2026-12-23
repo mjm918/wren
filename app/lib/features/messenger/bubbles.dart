@@ -37,11 +37,12 @@ class Bubble extends StatelessWidget {
 
 /// One message with its name line, bubble and extras.
 class MessageView extends StatelessWidget {
-  const MessageView({super.key, required this.message, this.animate = false, this.delayMs = 0, this.onThumb});
+  const MessageView({super.key, required this.message, this.animate = false, this.onThumb});
 
   final Message message;
+
+  /// True for a message that has just come in: its bubble pops once.
   final bool animate;
-  final int delayMs;
 
   /// Adds or takes back my thumbs-up. null hides the button.
   final VoidCallback? onThumb;
@@ -50,7 +51,7 @@ class MessageView extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.wt;
     final m = message;
-    Widget anim(Widget w, {Alignment origin = Alignment.bottomLeft}) => animate ? w.pop(delayMs: delayMs, origin: origin) : w;
+    Widget anim(Widget w, {Alignment origin = Alignment.bottomLeft}) => animate ? w.pop(origin: origin) : w;
 
     if (m.mine) {
       return Column(
@@ -98,7 +99,7 @@ class MessageView extends StatelessWidget {
                         Positioned(
                           right: -14,
                           top: -10,
-                          child: _Reaction(count: m.thumbs).pop(delayMs: delayMs + 400, origin: Alignment.center),
+                          child: _Reaction(count: m.thumbs),
                         ),
                     ],
                   ),
@@ -372,7 +373,7 @@ class TypingView extends StatelessWidget {
       children: [
         Avatar(name: name),
         const SizedBox(width: 8),
-        const Bubble(padding: EdgeInsets.fromLTRB(13, 12, 13, 12), child: TypingDots()).pop(delayMs: 300),
+        const Bubble(padding: EdgeInsets.fromLTRB(13, 12, 13, 12), child: TypingDots()).pop(),
       ],
     ),
   );

@@ -339,7 +339,10 @@ impl WrenCore {
             if let Ok(mut types) = session.forget_types.lock() {
                 *types = room_types.into_iter().filter(|t| !t.is_empty()).collect();
             }
-            if !session.forget_watch.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            if !session
+                .forget_watch
+                .swap(true, std::sync::atomic::Ordering::SeqCst)
+            {
                 let client = session.client.clone();
                 let types = session.forget_types.clone();
                 let mut updates = client.subscribe_to_all_room_updates();
@@ -814,7 +817,9 @@ async fn last_message(room: &Room) -> Option<MessagePreview> {
 }
 
 fn left_rooms(client: &matrix_sdk::Client) -> Vec<Room> {
-    client.rooms_filtered(matrix_sdk_base::RoomStateFilter::LEFT | matrix_sdk_base::RoomStateFilter::BANNED)
+    client.rooms_filtered(
+        matrix_sdk_base::RoomStateFilter::LEFT | matrix_sdk_base::RoomStateFilter::BANNED,
+    )
 }
 
 /// Wipes a room I am out of when its type is one to wipe. True when wiped.
@@ -825,7 +830,11 @@ async fn forget_if_wanted(room: &Room, types: &StdMutex<BTreeSet<String>>) -> bo
     let Some(room_type) = room.room_type().map(|t| t.to_string()) else {
         return false;
     };
-    if !types.lock().map(|t| t.contains(&room_type)).unwrap_or(false) {
+    if !types
+        .lock()
+        .map(|t| t.contains(&room_type))
+        .unwrap_or(false)
+    {
         return false;
     }
     match room.forget().await {

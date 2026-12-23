@@ -91,6 +91,21 @@ final pickedSlotProvider = value<(String, int)?>(null);
 /// "Join": opens the call of an event in Meetings.
 final calendarJoinCallProvider = Provider<void Function(CalendarEvent event)?>((ref) => null);
 
+/// An event that stands for a planned meeting ([CalendarEvent.leadsMeeting])
+/// was moved, renamed or got a new length here. The meeting follows.
+final calendarMeetingChangedProvider = Provider<Future<void> Function(CalendarEvent event)?>((ref) => null);
+
+/// Such an event was deleted here. Its meeting is cancelled, when it never
+/// started.
+final calendarMeetingDeletedProvider = Provider<Future<void> Function(CalendarEvent event)?>((ref) => null);
+
+/// Said before such an event is deleted.
+const meetingGoesToo = 'Its meeting is cancelled too, if it has not started.';
+
+/// "Copy invitation": puts the message that invites people to the event's
+/// meeting on the clipboard. True when it is there.
+final calendarCopyInvitationProvider = Provider<Future<bool> Function(CalendarEvent event)?>((ref) => null);
+
 /// "Message": opens a chat with the people of an event in Messenger.
 final calendarMessageProvider = Provider<void Function(CalendarEvent event)?>((ref) => null);
 

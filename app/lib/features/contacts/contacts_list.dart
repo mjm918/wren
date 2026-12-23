@@ -6,7 +6,6 @@ import '../../state/clock.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/controls.dart';
 import '../../widgets/icons.dart';
-import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
 import 'contact_models.dart';
@@ -165,10 +164,9 @@ class _People extends StatelessWidget {
       for (final e in people)
         if (e.isGuest) e,
     ];
-    var step = 0;
     Widget row(PersonEntry e) => KeyedSubtree(
           key: ValueKey(e.id),
-          child: _PersonRow(entry: e, online: e.onlineAt(now), selected: e.id == selectedId, onTap: () => onPick(e)).rise(step++),
+          child: _PersonRow(entry: e, online: e.onlineAt(now), selected: e.id == selectedId, onTap: () => onPick(e)),
         );
     return ListView(
       padding: const EdgeInsets.only(bottom: 8),
@@ -212,7 +210,7 @@ class _Groups extends StatelessWidget {
               count: membersOf(groups[i], byId).length,
               selected: groups[i].id == selectedId,
               onTap: () => onPick(groups[i]),
-            ).rise(i),
+            ),
           ),
       ],
     );

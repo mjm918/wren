@@ -8,7 +8,6 @@ import '../state/app_state.dart';
 import '../theme/tokens.dart';
 import '../widgets/controls.dart';
 import '../widgets/icons.dart';
-import '../widgets/motion.dart';
 import '../widgets/surfaces.dart';
 import 'updates.dart';
 
@@ -159,7 +158,7 @@ class UpdateSidebarRow extends ConsumerWidget {
       alignment: Alignment.bottomCenter,
       child: row == null
           ? const SizedBox(width: double.infinity)
-          : Padding(padding: const EdgeInsets.only(bottom: 6), child: row.rise()),
+          : Padding(padding: const EdgeInsets.only(bottom: 6), child: row),
     );
   }
 }

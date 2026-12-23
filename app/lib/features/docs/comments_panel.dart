@@ -182,7 +182,7 @@ class _DocCommentsPanelState extends ConsumerState<DocCommentsPanel> {
                 : ListView(
                     padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
                     children: [
-                      for (final (i, thread) in open.indexed)
+                      for (final thread in open)
                         Padding(
                           key: ValueKey(thread.root.id),
                           padding: const EdgeInsets.only(bottom: 10),
@@ -198,7 +198,7 @@ class _DocCommentsPanelState extends ConsumerState<DocCommentsPanel> {
                             onResolve: () => _repo.resolveThread(thread.root.id),
                             onFix: () => _fix(thread),
                           ),
-                        ).rise(i + 1),
+                        ),
                       for (final thread in done)
                         Padding(
                           key: ValueKey(thread.root.id),
@@ -207,7 +207,7 @@ class _DocCommentsPanelState extends ConsumerState<DocCommentsPanel> {
                             padding: const EdgeInsets.fromLTRB(12, 9, 9, 9),
                             child: Row(
                               children: [
-                                Icon(WIcons.circleCheck, size: 16, color: t.ok).pop(origin: Alignment.center),
+                                Icon(WIcons.circleCheck, size: 16, color: t.ok),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Column(
@@ -259,7 +259,7 @@ class _DocCommentsPanelState extends ConsumerState<DocCommentsPanel> {
                               radius: 8,
                               label: 'Sum up comments',
                               builder: (context, s) => AnimatedContainer(
-                                duration: const Duration(milliseconds: 120),
+                                duration: WMotion.fast,
                                 height: 36,
                                 padding: const EdgeInsets.symmetric(horizontal: 9),
                                 decoration: BoxDecoration(color: s.hovered ? t.f2 : Colors.transparent, borderRadius: BorderRadius.circular(8)),
@@ -299,7 +299,7 @@ class _DocCommentsPanelState extends ConsumerState<DocCommentsPanel> {
                                   Text(ai?.modelLabel ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption),
                                 ],
                               ),
-                            ).rise(),
+                            ),
                         ],
                       ),
                     ),

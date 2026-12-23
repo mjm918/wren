@@ -58,7 +58,7 @@ Future<void> showWMenu(
     barrierColor: Colors.transparent,
     barrierDismissible: true,
     barrierLabel: 'Close menu',
-    transitionDuration: const Duration(milliseconds: 180),
+    transitionDuration: WMotion.open,
     pageBuilder: (context, _, _) => CustomSingleChildLayout(
       delegate: _MenuPlace(anchor: anchor, alignRight: alignRight),
       child: SizedBox(width: width, child: _MenuPanel(items: items)),
@@ -151,7 +151,7 @@ class _MenuRow extends StatelessWidget {
       radius: 7,
       label: item.label,
       builder: (context, s) => AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
+        duration: WMotion.fast,
         constraints: const BoxConstraints(minHeight: 30),
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
         decoration: BoxDecoration(color: s.hovered || s.focused ? t.f2 : Colors.transparent, borderRadius: BorderRadius.circular(7)),
@@ -185,7 +185,7 @@ Future<T?> showWSheet<T>(BuildContext context, {required WidgetBuilder builder, 
     barrierColor: t.scrim,
     barrierDismissible: true,
     barrierLabel: 'Close',
-    transitionDuration: const Duration(milliseconds: 260),
+    transitionDuration: WMotion.open,
     pageBuilder: (context, _, _) => Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -271,6 +271,7 @@ Future<bool> confirmWSheet(
   required String title,
   required String note,
   required String confirmLabel,
+  String cancelLabel = 'Cancel',
   bool danger = false,
 }) async {
   final ok = await showWSheet<bool>(
@@ -280,7 +281,7 @@ Future<bool> confirmWSheet(
       title: title,
       note: note,
       actions: [
-        WButton(label: 'Cancel', height: 30, onTap: () => Navigator.of(context).pop(false)),
+        WButton(label: cancelLabel, height: 30, onTap: () => Navigator.of(context).pop(false)),
         WButton(label: confirmLabel, height: 30, primary: !danger, danger: danger, onTap: () => Navigator.of(context).pop(true)),
       ],
     ),

@@ -67,7 +67,50 @@ Chat chatFromRoom(rust.RoomSummary r, DateTime now) {
   );
 }
 
-Message _message(rust.MessageItem m) {
+/// Which id a message has in a chat's timeline (`Message.id`).
+///
+/// A message that came from the server is known by its event id: the same
+/// on every device and after every restart, so a search result can point at
+/// it. A message I send is on screen before the server gave it an event
+/// id. It keeps the id it got then for as long as the app runs, so its row
+/// is not built again (and does not pop in a second time) when the event id
+/// comes.
+class MessageIds {
+  var _next = 0;
+
+  /// Messages that have no event id yet, by chat and the core's own id.
+  final _sending = <String, String>{};
+
+  /// Event id to shown id, for the messages that were sent from here.
+  final _shown = <String, String>{};
+
+  /// Shown id to the id the core knows the message by.
+  final _core = <String, String>{};
+
+  /// The id to show a message under.
+  String of(String chatId, rust.MessageItem m) {
+    final eventId = m.eventId;
+    final key = '$chatId\n${m.id}';
+    if (eventId == null) {
+      final id = _sending[key] ??= 'sending-${_next++}';
+      _core[id] = m.id;
+      return id;
+    }
+    final was = _sending.remove(key);
+    if (was == null) return _shown[eventId] ?? eventId;
+    _shown[eventId] = was;
+    _core[was] = eventId;
+    return was;
+  }
+
+  /// The id a message with this event id has (or will have) in its timeline.
+  String shown(String eventId) => _shown[eventId] ?? eventId;
+
+  /// The id to name a shown message by when talking to the core.
+  String forCore(String shownId) => _core[shownId] ?? shownId;
+}
+
+Message _message(rust.MessageItem m, String id) {
   String? text;
   DocRef? doc;
   VoiceNote? voice;
@@ -103,7 +146,7 @@ Message _message(rust.MessageItem m) {
         };
   final time = DateFormat.Hm().format(DateTime.fromMillisecondsSinceEpoch(m.timestampMs));
   return Message(
-    id: m.id,
+    id: id,
     senderId: m.senderId,
     senderName: m.senderName,
     timeLabel: time,
@@ -121,7 +164,16 @@ Message _message(rust.MessageItem m) {
 /// The "new messages" mark becomes the Catch up card when at least
 /// [catchUpFrom] messages came after it. Only my last message keeps its
 /// "Delivered" line; older ones keep it only while sending or when it failed.
-List<TimelineEntry> timelineFromRust(List<rust.TimelineEntry> items, DateTime now, {int catchUpFrom = 5, List<String> typing = const []}) {
+///
+/// [idOf] gives the id each message is shown under. Without it, that is the
+/// core's own id.
+List<TimelineEntry> timelineFromRust(
+  List<rust.TimelineEntry> items,
+  DateTime now, {
+  int catchUpFrom = 5,
+  List<String> typing = const [],
+  String Function(rust.MessageItem message)? idOf,
+}) {
   final out = <TimelineEntry>[];
   String? lastTime;
   for (final (i, e) in items.indexed) {
@@ -134,7 +186,7 @@ List<TimelineEntry> timelineFromRust(List<rust.TimelineEntry> items, DateTime no
         final after = items.skip(i + 1).whereType<rust.TimelineEntry_Message>().where((m) => !m.field0.isOwn).length;
         if (after >= catchUpFrom) out.add(CatchUpEntry(newCount: after, since: lastTime ?? 'your last visit'));
       case rust.TimelineEntry_Message(:final field0):
-        out.add(MessageEntry(_message(field0)));
+        out.add(MessageEntry(_message(field0, idOf == null ? field0.id : idOf(field0))));
         lastTime = '${dayLabel(field0.timestampMs, now).toLowerCase()}, ${DateFormat.Hm().format(DateTime.fromMillisecondsSinceEpoch(field0.timestampMs))}';
     }
   }
@@ -154,10 +206,18 @@ List<TimelineEntry> timelineFromRust(List<rust.TimelineEntry> items, DateTime no
 
 /// Chats from the team's server, through the Rust core.
 class MatrixChatRepository extends ChatRepository {
-  MatrixChatRepository(this.account, {DateTime Function()? clock}) : _now = clock ?? DateTime.now;
+  MatrixChatRepository(this.account, {DateTime Function()? clock, MessageIds? ids, this.team}) : _now = clock ?? DateTime.now, ids = ids ?? MessageIds();
+
+  /// The people of the team. Asked when someone looks for people without
+  /// typing a name (the "who wrote it" list of search).
+  final Future<List<PersonRef>> Function()? team;
 
   final Account account;
   final DateTime Function() _now;
+
+  /// Which id each message is shown under. Search uses the same one, so a
+  /// found message can be jumped to.
+  final MessageIds ids;
   final _accepting = <String>{};
 
   @override
@@ -185,7 +245,7 @@ class MatrixChatRepository extends ChatRepository {
     var items = const <rust.TimelineEntry>[];
     var typing = const <String>[];
     void emit() {
-      if (!out.isClosed) out.add(timelineFromRust(items, _now(), typing: typing));
+      if (!out.isClosed) out.add(timelineFromRust(items, _now(), typing: typing, idOf: (m) => ids.of(chatId, m)));
     }
 
     out = StreamController<List<TimelineEntry>>(
@@ -224,13 +284,19 @@ class MatrixChatRepository extends ChatRepository {
   Future<String?> fetchFile(String source, {String? name}) => rust.downloadMedia(sourceJson: source, fileNameHint: name);
 
   @override
-  Future<void> toggleThumb(String chatId, String messageId) => rust.toggleReaction(roomId: chatId, itemId: messageId, key: '👍');
+  Future<void> toggleThumb(String chatId, String messageId) => rust.toggleReaction(roomId: chatId, itemId: ids.forCore(messageId), key: '👍');
 
   @override
   Future<void> setTyping(String chatId, bool typing) => rust.setTyping(roomId: chatId, typing: typing);
 
   @override
   Future<bool> loadOlder(String chatId) => rust.paginateBack(roomId: chatId, count: 40);
+
+  /// Reads older messages, a page at a time, until the message is in the
+  /// timeline. The core stops by itself: at the first message of the chat,
+  /// after 20,000 older messages, or after a minute.
+  @override
+  Future<bool> loadUntil(String chatId, String messageId) => rust.loadUntil(roomId: chatId, messageId: ids.forCore(messageId));
 
   @override
   Future<String> startChat(String userId) => rust.createDm(userId: userId);
@@ -241,7 +307,14 @@ class MatrixChatRepository extends ChatRepository {
   @override
   Future<List<PersonRef>> findPeople(String query) async {
     final q = query.trim();
-    if (q.isEmpty) return const [];
+    if (q.isEmpty) {
+      // The server has no "everyone" list. The team room has.
+      final everyone = await team?.call() ?? const <PersonRef>[];
+      return [
+        for (final person in everyone)
+          if (person.id != account.userId) person,
+      ];
+    }
     final found = await rust.searchUsers(term: q, limit: 20);
     final people = [
       for (final u in found)

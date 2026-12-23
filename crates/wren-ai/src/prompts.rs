@@ -209,7 +209,7 @@ pub(crate) fn compose_system(has_draft: bool, tone: Option<&str>) -> String {
         None => String::new(),
     };
     format!(
-        "You are a writing helper in a team app. You write chat messages, documents and emails.\n\
+        "You are a writing helper in a team app. You write chat messages and documents.\n\
          {job}\n\
          Rules:\n\
          {tone}\

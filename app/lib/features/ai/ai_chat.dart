@@ -102,6 +102,10 @@ final aiChatProvider = NotifierProvider.family<AiChatController, AiChatState, St
 /// Speak answers out loud and take questions by voice.
 final voiceModeProvider = value<bool>(false);
 
+/// What the Ask AI panel answers from. False: the open chat. True:
+/// everything the person can read, through search.
+final aiEverythingProvider = value<bool>(false);
+
 /// An answer without list marks and source notes, for reading out loud.
 String spokenText(String answer) => [
       for (final b in parseAnswer(answer))

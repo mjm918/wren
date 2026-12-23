@@ -1,5 +1,5 @@
-//! A small vault for the secrets of the Wren team app (AI keys, mail
-//! passwords, the chat sign-in), locked by the system keychain.
+//! A small vault for the secrets of the Wren team app (AI keys, the chat
+//! sign-in), locked by the system keychain.
 //!
 //! ```no_run
 //! use wren_vault::{Vault, VaultKind};

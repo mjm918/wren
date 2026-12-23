@@ -7,8 +7,11 @@ import '../../state/clock.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/controls.dart';
 import '../../widgets/icons.dart';
-import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
+import '../board/board_docs.dart';
+import '../board/board_models.dart';
+import '../board/board_repository.dart';
+import '../board/board_state.dart';
 import '../contacts/kit.dart';
 import 'docs_models.dart';
 import 'docs_repository.dart';
@@ -183,27 +186,46 @@ class _DocListState extends ConsumerState<DocList> {
     final folders = ref.watch(docFoldersProvider).value ?? const <DocFolder>[];
     final query = ref.watch(docSearchProvider);
     final now = ref.watch(clockProvider)();
+    final boards = ref.watch(boardsProvider).value ?? const <Board>[];
+    final openBoard = ref.watch(selectedBoardProvider);
 
-    var step = 0;
     Widget row(Doc d) => _DocRow(
           key: ValueKey(d.id),
           doc: d,
           now: now,
           selected: d.id == widget.selectedId,
-          onTap: () => ref.set(selectedDocProvider, d.id),
+          onTap: () {
+            ref.set(selectedDocProvider, d.id);
+            ref.set(selectedBoardProvider, null);
+          },
           onMenu: (anchor) => _docMenu(anchor, d, folders),
-        ).rise(step++);
+        );
+    Widget boardRow(Board b) => BoardRow(
+          key: ValueKey('board ${b.id}'),
+          board: b,
+          now: now,
+          selected: b.id == openBoard,
+          onTap: () => openBoardInDocs(ref, b.id),
+          onMenu: (anchor) => boardMenu(context, ref, b, anchor),
+        );
 
     final children = <Widget>[];
     if (query.trim().isNotEmpty) {
-      final found = DocsRepository.search(docs, query);
-      children.add(_Header(found.isEmpty ? 'Nothing found' : 'Found', count: found.isEmpty ? null : found.length, first: true));
+      final found = DocsRepository.search(docs, query), maps = BoardRepository.search(boards, query);
+      final count = found.length + maps.length;
+      children.add(_Header(count == 0 ? 'Nothing found' : 'Found', count: count == 0 ? null : count, first: true));
       children.addAll(found.map(row));
+      children.addAll(maps.map(boardRow));
     } else {
       final pinned = docs.where((d) => d.pinned).toList();
       if (pinned.isNotEmpty) {
         children.add(const _Header('Pinned', first: true));
         children.addAll(pinned.map(row));
+      }
+      children.add(BoardsHeader(first: children.isEmpty));
+      children.addAll(boards.map(boardRow));
+      if (boards.isEmpty) {
+        children.add(Padding(padding: const EdgeInsets.fromLTRB(20, 2, 20, 6), child: Text('Draw ideas together. Make one with +.', style: t.small)));
       }
       for (final f in folders) {
         final inside = docs.where((d) => !d.pinned && d.folderId == f.id).toList();
@@ -250,12 +272,17 @@ class _DocListState extends ConsumerState<DocList> {
           ),
         ),
         Expanded(
-          child: docs.isEmpty
-              ? Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: 8),
+            children: [
+              ...children,
+              if (docs.isEmpty && query.trim().isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
                   child: Text('No docs yet. Make one with the button above.', style: t.small),
-                )
-              : ListView(padding: const EdgeInsets.only(bottom: 8), children: children),
+                ),
+            ],
+          ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../data/record_store.dart';
+import '../features/board/board_models.dart';
 import '../features/calendar/models.dart';
 import '../features/contacts/contact_models.dart';
 import '../features/docs/docs_repository.dart';
@@ -9,7 +10,7 @@ import 'matrix_records.dart';
 
 // Who can see what.
 //
-// Every task list, calendar and doc has its own end-to-end encrypted room on
+// Every task list, calendar, doc and mind map has its own end-to-end encrypted room on
 // the team's server. Only the people in that room have the keys, so only they
 // can read it. A new list, calendar or doc starts with only its maker in the
 // room: private. Sharing it invites people into the room; un-sharing takes
@@ -29,6 +30,7 @@ enum SpaceKind {
   list('list'),
   calendar('calendar'),
   doc('doc'),
+  board('board'),
   meeting('meeting');
 
   const SpaceKind(this.typeName);
@@ -48,7 +50,7 @@ enum SpaceKind {
 
   /// Kinds that are shared by inviting people. Invites to these rooms are
   /// taken by themselves; invites to anything else are not.
-  bool get shareable => this == list || this == calendar || this == doc || this == meeting;
+  bool get shareable => this == list || this == calendar || this == doc || this == board || this == meeting;
 }
 
 /// One room that holds app data.
@@ -137,6 +139,11 @@ Home homeOf(String kind, String id, Map<String, dynamic> data) {
     case DocKinds.folder:
     case docPrefKind:
       return const MineHome();
+    case BoardKinds.board:
+      return const OwnHome(SpaceKind.board);
+    case BoardKinds.item:
+      final board = text(data['board']);
+      return board == null ? const MineHome() : WithHome(BoardKinds.board, board);
     case ContactKinds.contact:
     case ContactKinds.group:
       // The team's address book, unless marked as only mine.
@@ -474,6 +481,7 @@ class SpacesHub implements RecordStore {
     CalKinds.calendar, CalKinds.event, CalKinds.brief, CalKinds.busy, CalKinds.view,
     DocKinds.doc, DocKinds.body, DocKinds.comment, DocKinds.folder, docPrefKind,
     ContactKinds.contact, ContactKinds.group, ContactKinds.favourites,
+    BoardKinds.board, BoardKinds.item,
   ];
 
   Future<void> dispose() async {

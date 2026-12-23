@@ -18,6 +18,7 @@ import '../../widgets/controls.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
+import '../../widgets/toast.dart';
 import '../contacts/kit.dart';
 import '../contacts/people.dart';
 import 'doc_live.dart';
@@ -91,7 +92,9 @@ class DocEditor extends ConsumerStatefulWidget {
   const DocEditor({super.key, required this.doc, required this.commentsOpen, required this.onToggleComments});
   final Doc doc;
   final bool commentsOpen;
-  final VoidCallback onToggleComments;
+
+  /// Null where there is no room for comments: then there is no button.
+  final VoidCallback? onToggleComments;
 
   @override
   ConsumerState<DocEditor> createState() => DocEditorState();
@@ -114,7 +117,10 @@ class DocEditorState extends ConsumerState<DocEditor> {
   EditorStyle? _style;
   bool? _styleDark;
 
-  Timer? _saveTimer, _titleTimer, _barTimer, _toastTimer, _liveTimer;
+  Timer? _saveTimer, _titleTimer, _barTimer, _toastTimer, _liveTimer, _markTimer;
+
+  /// The band over a block that was just jumped to (a search result).
+  RemoteSelection? _mark;
   DocLiveSession? _live;
   StreamSubscription<LiveChange>? _liveSub;
   bool _applyingRemote = false;
@@ -194,7 +200,94 @@ class DocEditorState extends ConsumerState<DocEditor> {
     });
     _applyPresence(ref.read(docPresenceProvider(widget.doc.id)).value ?? const []);
     _live?.cursor(markCursor(es));
+    _onJump(ref.read(docJumpProvider));
   }
+
+  // ---- jumping to one block -------------------------------------------------
+
+  /// The id of the mark among the cursors the editor draws.
+  static const _markId = 'wren-found';
+
+  /// Shows the block a search result points to: scrolls there and marks it
+  /// for a moment.
+  void _onJump(DocJump? jump) {
+    final es = _es;
+    // Not loaded yet: this runs again when the text is there.
+    if (jump == null || jump.docId != widget.doc.id || es == null) return;
+    // Taken. Later, so no provider changes while widgets build.
+    Future.microtask(() {
+      if (mounted && identical(ref.read(docJumpProvider), jump)) ref.set(docJumpProvider, null);
+    });
+    // The doc itself was found, not a part of it: show its top.
+    if (jump.blockId.isEmpty) {
+      _showTop(es, 0);
+      return;
+    }
+    final block = nodesById(es)[jump.blockId];
+    if (block == null) {
+      ref.toast('This part is no longer in the doc.', bad: true);
+      return;
+    }
+    _showBlock(es, block, 0);
+  }
+
+  /// Scrolls to the top of the doc. Nothing is marked.
+  void _showTop(EditorState es, int tries) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _es != es) return;
+      final list = _scroll?.itemScrollController;
+      if (list == null || !list.isAttached) {
+        // The page is not drawn yet. Look again after the next picture.
+        if (tries < 20) _showTop(es, tries + 1);
+        return;
+      }
+      list.jumpTo(index: 0);
+    });
+  }
+
+  void _showBlock(EditorState es, Node block, int tries) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _es != es) return;
+      final list = _scroll?.itemScrollController;
+      if (list == null || !list.isAttached) {
+        // The page is not drawn yet. Look again after the next picture.
+        if (tries < 20) _showBlock(es, block, tries + 1);
+        return;
+      }
+      // The page's own header is the first thing in the list.
+      list.jumpTo(index: block.path.first + 1, alignment: .12);
+      // A table or a list marks its first line of text.
+      final text = block.delta != null ? block : textNodesOf(block).firstOrNull;
+      final length = text?.delta?.length ?? 0;
+      if (text == null || length == 0) return;
+      final t = context.wt;
+      _mark = RemoteSelection(
+        id: _markId,
+        selection: Selection(start: Position(path: text.path), end: Position(path: text.path, offset: length)),
+        selectionColor: t.accent.withValues(alpha: t.dark ? .42 : .24),
+        cursorColor: t.accent.withValues(alpha: 0),
+      );
+      _drawCursors(es.remoteSelections.value);
+      _markTimer?.cancel();
+      _markTimer = Timer(const Duration(milliseconds: 1600), () {
+        _mark = null;
+        if (mounted && _es == es) _drawCursors(es.remoteSelections.value);
+      });
+    });
+  }
+
+  /// Draws the others' cursors, and the mark of a jump when there is one.
+  void _drawCursors(List<RemoteSelection> cursors) {
+    final mark = _mark;
+    _es?.remoteSelections.value = [
+      for (final c in cursors)
+        if (c.id != _markId) c,
+      ?mark,
+    ];
+  }
+
+  /// True while a block is marked. For tests.
+  bool get hasMark => _mark != null;
 
   void _onPeers() {
     final live = _live;
@@ -207,7 +300,7 @@ class DocEditorState extends ConsumerState<DocEditor> {
   void _showLiveCursors() {
     final es = _es;
     if (es == null || _live == null) return;
-    es.remoteSelections.value = remoteSelectionsFor(es, _peers);
+    _drawCursors(remoteSelectionsFor(es, _peers));
   }
 
   @override
@@ -218,7 +311,7 @@ class DocEditorState extends ConsumerState<DocEditor> {
 
   @override
   void dispose() {
-    for (final timer in [_saveTimer, _titleTimer, _barTimer, _toastTimer, _liveTimer]) {
+    for (final timer in [_saveTimer, _titleTimer, _barTimer, _toastTimer, _liveTimer, _markTimer]) {
       timer?.cancel();
     }
     final es = _es;
@@ -458,7 +551,7 @@ class DocEditorState extends ConsumerState<DocEditor> {
         end: s.isSingle ? s.end.offset : (node?.delta?.length ?? s.start.offset),
       ),
     );
-    if (!widget.commentsOpen) widget.onToggleComments();
+    if (!widget.commentsOpen) widget.onToggleComments?.call();
   }
 
   void _threadsChanged(List<DocComment> comments) {
@@ -480,7 +573,7 @@ class DocEditorState extends ConsumerState<DocEditor> {
     final es = _es;
     // Edited together: the live session draws the cursors.
     if (es == null || _live != null) return;
-    es.remoteSelections.value = [
+    _drawCursors([
       for (final p in people)
         if (p.path != null && es.getNodeAtPath(p.path!)?.delta != null)
           RemoteSelection(
@@ -496,7 +589,7 @@ class DocEditorState extends ConsumerState<DocEditor> {
               peer: LivePeer(key: p.person.id, userId: p.person.id, name: p.person.name, color: p.person.color, movedAt: _presenceShownAt),
             ),
           ),
-    ];
+    ]);
   }
 
   Future<void> _export() async {
@@ -574,6 +667,7 @@ class DocEditorState extends ConsumerState<DocEditor> {
     });
     ref.listen(docCommentsProvider(doc.id), (_, next) => _threadsChanged(next.value ?? const []));
     ref.listen(docPresenceProvider(doc.id), (_, next) => _applyPresence(next.value ?? const []));
+    ref.listen(docJumpProvider, (_, next) => _onJump(next));
     final presence = _live != null
         ? [for (final p in _peers) DocPresence(person: Person(id: p.userId, name: p.name, colorValue: p.color.toARGB32(), online: true))]
         : ref.watch(docPresenceProvider(doc.id)).value ?? const <DocPresence>[];
@@ -740,7 +834,7 @@ class DocEditorState extends ConsumerState<DocEditor> {
                           radius: 6,
                           label: 'Text style',
                           builder: (context, s) => AnimatedContainer(
-                            duration: const Duration(milliseconds: 120),
+                            duration: WMotion.fast,
                             height: 24,
                             padding: const EdgeInsets.only(left: 8, right: 5),
                             decoration: BoxDecoration(color: s.hovered ? t.f2 : Colors.transparent, borderRadius: BorderRadius.circular(6)),
@@ -794,7 +888,7 @@ class DocEditorState extends ConsumerState<DocEditor> {
               const SizedBox(width: 10),
               Builder(builder: (anchor) => WButton(label: 'Share', icon: WIcons.share, onTap: () => _shareMenu(anchor))),
               const SizedBox(width: 6),
-              WIconButton(icon: WIcons.messageSquare, label: 'Comments', active: widget.commentsOpen, onTap: widget.onToggleComments),
+              if (widget.onToggleComments != null) WIconButton(icon: WIcons.messageSquare, label: 'Comments', active: widget.commentsOpen, onTap: widget.onToggleComments),
             ],
           ),
         ),
@@ -849,7 +943,7 @@ class DocEditorState extends ConsumerState<DocEditor> {
           ),
         ),
       ),
-    ).rise(1);
+    );
   }
 }
 

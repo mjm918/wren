@@ -91,7 +91,8 @@ final contactsCallProvider = Provider<void Function(Person person)?>((ref) => nu
 /// "Video": starts a video call with this person.
 final contactsVideoProvider = Provider<void Function(Person person)?>((ref) => null);
 
-/// "Mail" and a click on the email address: starts an email to this person.
+/// "Mail" and a click on the email address: starts an email to this person
+/// in the computer's own mail app.
 final contactsMailProvider = Provider<void Function(Person person)?>((ref) => null);
 
 /// "Verify" on a device: checks its keys. When it is done, the device

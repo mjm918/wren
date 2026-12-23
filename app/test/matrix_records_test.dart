@@ -171,6 +171,41 @@ void main() {
     expect((await a.list('task')).single.updatedAt, (await b.list('task')).single.updatedAt, reason: 'sending again changes nothing');
   });
 
+  test('a newcomer gets passed-on kinds from anyone, once, when the writer is away', () async {
+    MatrixRecordStore passing(String who) => MatrixRecordStore(
+          me: who,
+          openRoom: () async => server.join(who),
+          clock: () => now,
+          resendDelay: const Duration(milliseconds: 30),
+          eraseDelay: const Duration(milliseconds: 10),
+          passOn: const {'ai'},
+        );
+    final a = passing('@a:x'), b = passing('@b:x'), c = passing('@c:x');
+    await a.ready();
+    await b.ready();
+    await c.ready();
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    await a.put('ai', 'service', {'model': 'big'});
+    await a.put('task', 't1', {'title': 'Only its writer sends this again'});
+    await tick();
+    await a.dispose();
+
+    final d = passing('@d:x');
+    await d.ready();
+    expect(await d.list('ai'), isEmpty);
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect((await d.list('ai')).single.data['model'], 'big');
+    expect(await d.list('task'), isEmpty);
+
+    // Deleting it erases every copy, also the ones others passed on.
+    now += 10;
+    await b.remove('ai', 'service');
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(await d.list('ai'), isEmpty);
+    final left = [for (final (e, _) in server.events) if (e.contentJson.contains('"big"')) e.senderId];
+    expect(left.where((who) => who != '@a:x'), isEmpty, reason: 'only the app that is closed has not erased its copy yet');
+  });
+
   test('deleted means deleted: each person deletes what they wrote to it', () async {
     final a = store('@a:x'), b = store('@b:x');
     await a.put('task', 't1', {'title': 'Secret plan'});

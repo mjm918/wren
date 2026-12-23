@@ -131,7 +131,7 @@ class _NewChatSheetState extends ConsumerState<NewChatSheet> {
           child: GestureDetector(
             onTap: _close,
             child: ColoredBox(color: t.scrim),
-          ).animate().fadeIn(duration: const Duration(milliseconds: 200)),
+          ).animate().fadeIn(duration: const Duration(milliseconds: 90)),
         ),
         Align(
           alignment: const Alignment(0, -.35),
@@ -242,7 +242,7 @@ class _NewChatSheetState extends ConsumerState<NewChatSheet> {
                 ),
               ),
             ),
-          ).animate().fadeIn(duration: const Duration(milliseconds: 180)).scaleXY(begin: .97, end: 1, duration: WMotion.rise, curve: WMotion.easeOut),
+          ).animate().fadeIn(duration: const Duration(milliseconds: 90)).scaleXY(begin: .97, end: 1, duration: WMotion.open, curve: WMotion.easeOut),
         ),
       ],
     );

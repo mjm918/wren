@@ -8,6 +8,8 @@ import 'package:window_manager/window_manager.dart';
 import 'app_overrides.dart';
 import 'platform/platform_info.dart' show initWindowChrome;
 import 'platform/window_buttons.dart';
+import 'features/meetings/leave_call.dart';
+import 'features/search/demo_search_index.dart';
 import 'features/signin/signin_controller.dart';
 import 'features/signin/signin_screen.dart';
 import 'shell/app_shell.dart';
@@ -40,7 +42,8 @@ Future<void> main() async {
 
   // `--dart-define=WREN_DEMO=true` runs on sample data with no server.
   const demo = bool.fromEnvironment('WREN_DEMO');
-  runApp(WrenRoot(overrides: await appOverrides(demo: demo)));
+  // The sample data comes with its own search over the sample chats and docs.
+  runApp(WrenRoot(overrides: [...await appOverrides(demo: demo), if (demo) ...demoSearch()]));
 }
 
 /// The app with its state. Signing out starts the state from zero.
@@ -80,6 +83,7 @@ class WrenApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp(
       title: 'Wren',
+      navigatorKey: appNavigator,
       debugShowCheckedModeBanner: false,
       theme: wrenTheme(dark: false),
       darkTheme: wrenTheme(dark: true),

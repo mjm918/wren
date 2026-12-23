@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:collection/collection.dart';
 
 import '../features/ai/ai_service.dart';
@@ -11,7 +9,6 @@ import '../features/contacts/people.dart';
 import '../features/docs/docs_models.dart';
 import '../features/docs/docs_repository.dart';
 import '../features/docs/docs_state.dart';
-import '../features/email/mail_models.dart';
 import '../features/tasks/models.dart';
 import '../features/tasks/tasks_repository.dart';
 import '../features/tasks/tasks_state.dart';
@@ -34,39 +31,6 @@ final _listMark = RegExp(r'^[ \t]*(?:\d{1,3}[.)]|[-*•])[ \t]+', multiLine: tru
 String tidy(String text, {bool lists = false}) {
   final out = text.replaceAll(_cite, '').replaceAll('**', '');
   return lists ? out.replaceAll(_listMark, '') : out;
-}
-
-/// The end of the text may still grow into a mark: spaces, `[1`, or stars.
-final _openEnd = RegExp(r'[ \t]*(?:\[\d{0,2}|\*+)?$');
-
-/// A line that may still grow into a list mark, like `1.` or `-`.
-final _maybeListMark = RegExp(r'^[ \t]*(?:\d{1,3}[.)]?|[-*•])?[ \t]*$');
-
-/// [tidy] for text that comes in small pieces. The last few letters wait
-/// while they could still be the start of a mark, so no mark ever shows.
-Stream<String> tidyPieces(Stream<String> pieces, {bool lists = false}) async* {
-  var raw = '';
-  var sent = 0;
-
-  /// The clean text that is safe to show. At the [end] that is all of it.
-  String clean({required bool end}) {
-    final text = tidy(end ? raw : raw.substring(0, _openEnd.firstMatch(raw)!.start));
-    if (!lists) return text;
-    final line = text.lastIndexOf('\n') + 1;
-    final waits = !end && _maybeListMark.hasMatch(text.substring(line));
-    return (waits ? text.substring(0, line) : text).replaceAll(_listMark, '');
-  }
-
-  await for (final piece in pieces) {
-    raw += piece;
-    final text = clean(end: false);
-    if (text.length > sent) {
-      yield text.substring(sent);
-      sent = text.length;
-    }
-  }
-  final text = clean(end: true);
-  if (text.length > sent) yield text.substring(sent);
 }
 
 // ---------------------------------------------------------------------------
@@ -156,46 +120,6 @@ class LinkDocAi implements DocAi {
     if (out.isEmpty) throw _noAnswer;
     return out;
   }
-}
-
-// ---------------------------------------------------------------------------
-// Email
-// ---------------------------------------------------------------------------
-
-/// AI for mail: a short summary and a first draft of an answer.
-class LinkMailAi implements MailAi {
-  LinkMailAi(this.ai);
-
-  final AiService ai;
-
-  /// The last few mails as lines. A very long mail is cut.
-  static List<ChatLine> _lines(List<MailMessage> thread) => [
-        for (final m in thread.skip(max(0, thread.length - 8)))
-          ChatLine(
-            who: m.mine ? 'Me' : m.from.label,
-            when: '${Day.of(m.date).iso} ${timeOf(m.date, pad: true)}',
-            text: 'Subject: ${m.subject}\n${m.text.length > 4000 ? '${m.text.substring(0, 4000)}…' : m.text}',
-            mine: m.mine,
-          ),
-      ];
-
-  @override
-  Stream<String> summarize(List<MailMessage> thread) {
-    // The Email screen calls this by itself only for a model on this
-    // computer. For an AI service on the internet it first shows a "Sum up"
-    // button, and calls this when the person presses it.
-    return tidyPieces(ai.catchUp(_lines(thread)), lists: true);
-  }
-
-  @override
-  Stream<String> draftReply(List<MailMessage> thread, String instruction) => tidyPieces(
-        ai.ask(
-          'Write my answer to the last mail from someone else. Tone: $instruction. '
-          'Give only the text of the answer. No subject line.',
-          about: thread.lastOrNull?.subject ?? 'A mail',
-          lines: _lines(thread),
-        ),
-      );
 }
 
 // ---------------------------------------------------------------------------

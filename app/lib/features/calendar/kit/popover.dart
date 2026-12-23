@@ -49,7 +49,7 @@ class _PopRoute<T> extends PopupRoute<T> {
   String? get barrierLabel => 'Close';
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 280);
+  Duration get transitionDuration => WMotion.open;
 
   @override
   Duration get reverseTransitionDuration => const Duration(milliseconds: 110);
@@ -190,11 +190,14 @@ class PopMenuBody<T> extends StatelessWidget {
 
 /// A menu line: icon or tick, text, and a small note on the right.
 class PopRow extends StatelessWidget {
-  const PopRow({super.key, required this.label, this.icon, this.leading, this.checked = false, this.danger = false, this.note, this.onTap});
+  const PopRow({super.key, required this.label, this.icon, this.leading, this.checked = false, this.danger = false, this.active = false, this.note, this.onTap});
   final String label;
   final IconData? icon;
   final Widget? leading;
   final bool checked, danger;
+
+  /// Reached with the arrow keys: shown like a row under the mouse.
+  final bool active;
   final String? note;
   final VoidCallback? onTap;
 
@@ -207,10 +210,10 @@ class PopRow extends StatelessWidget {
       radius: 7,
       selected: checked,
       builder: (context, s) => AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
+        duration: WMotion.fast,
         height: 28,
         padding: const EdgeInsets.symmetric(horizontal: 8),
-        decoration: BoxDecoration(color: s.hovered ? t.f2 : Colors.transparent, borderRadius: BorderRadius.circular(7)),
+        decoration: BoxDecoration(color: s.hovered || active ? t.f2 : Colors.transparent, borderRadius: BorderRadius.circular(7)),
         child: Row(
           children: [
             if (leading != null)

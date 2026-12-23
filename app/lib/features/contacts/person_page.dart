@@ -158,7 +158,7 @@ class _PersonBodyState extends ConsumerState<_PersonBody> {
                     boxShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 26, offset: Offset(0, 10))],
                   ),
                   child: Avatar(name: p.name, color: p.color, size: 96),
-                ).pop(origin: Alignment.center),
+                ),
                 const SizedBox(height: 12),
                 Text(
                   p.name,
@@ -183,7 +183,7 @@ class _PersonBodyState extends ConsumerState<_PersonBody> {
                   ],
                 ),
               ],
-            ).rise(),
+            ),
             const SizedBox(height: 20),
             Row(
               mainAxisSize: MainAxisSize.min,
@@ -212,24 +212,24 @@ class _PersonBodyState extends ConsumerState<_PersonBody> {
                   child: ActionCircle(icon: WIcons.mail, label: 'Mail', onTap: () => mail?.call(p)),
                 ),
               ],
-            ).rise(2),
+            ),
             const SizedBox(height: 26),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _details(context, e, mail).rise(4),
-                  const SectionHead('Devices', aside: 'Chats are locked to these devices').rise(6),
-                  _devices(context, e, now).rise(7),
-                  const SectionHead('Access').rise(8),
-                  _access(context, e, mine).rise(9),
+                  _details(context, e, mail),
+                  const SectionHead('Devices', aside: 'Chats are locked to these devices'),
+                  _devices(context, e, now),
+                  const SectionHead('Access'),
+                  _access(context, e, mine),
                   if (e.notes.trim().isNotEmpty) ...[
-                    const SectionHead('Notes', aside: 'Kept by the team').rise(10),
+                    const SectionHead('Notes', aside: 'Kept by the team'),
                     WCard(
                       padding: const EdgeInsets.fromLTRB(14, 10, 14, 11),
                       child: Text(e.notes.trim(), style: t.body),
-                    ).rise(11),
+                    ),
                   ],
                 ],
               ),
@@ -386,7 +386,7 @@ class _PersonBodyState extends ConsumerState<_PersonBody> {
   }
 }
 
-/// The email address. A link when the Email part is connected.
+/// The email address. A link when a click can open the computer's mail app.
 class _EmailLink extends StatelessWidget {
   const _EmailLink({required this.email, required this.onTap});
   final String email;
@@ -558,7 +558,7 @@ class _DeviceRowState extends State<_DeviceRow> {
           const SizedBox(width: 5),
           Text('Verified', style: small.copyWith(color: t.ok)),
         ],
-      ).pop(origin: Alignment.center);
+      );
     } else if (_busy) {
       state = ShimmerText('Checking keys…', key: const ValueKey('busy'), style: small);
     } else {

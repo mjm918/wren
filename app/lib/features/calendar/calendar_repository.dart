@@ -5,6 +5,10 @@ import '../../data/record_store.dart';
 import 'kit/day.dart';
 import 'models.dart';
 
+/// Where a new event goes when nobody picked a calendar: the first one that
+/// is switched on, else the first one. Null when there is no calendar.
+WCalendar? calendarForNew(List<WCalendar> calendars, Set<String> hidden) => calendars.firstWhereOrNull((c) => !hidden.contains(c.id)) ?? calendars.firstOrNull;
+
 /// Every read and write of the calendar goes through here, and from here to
 /// the team's [RecordStore].
 class CalendarRepository {
@@ -60,6 +64,21 @@ class CalendarRepository {
     await store.put(CalKinds.calendar, c.id, c.toJson());
     return c;
   }
+
+  /// The calendar a new event goes to, see [calendarForNew]. Right after the
+  /// app opened the list may still be on its way: this waits a moment for it.
+  Future<WCalendar?> newEventCalendar({Duration wait = const Duration(seconds: 3)}) async {
+    final calendars = await watchCalendars().firstWhere((c) => c.isNotEmpty, orElse: () => const []).timeout(wait, onTimeout: () => const []);
+    if (calendars.isEmpty) return null;
+    final hidden = await watchHidden().first.timeout(wait, onTimeout: () => const {});
+    return calendarForNew(calendars, hidden);
+  }
+
+  /// The events that stand for the planned meeting with this code.
+  Future<List<CalendarEvent>> eventsOfMeeting(String code) async => [
+        for (final r in await store.list(CalKinds.event))
+          if (r.data['meeting'] == code) CalendarEvent.fromJson({...r.data, 'id': r.id}),
+      ];
 
   Future<CalendarEvent?> _get(String id) async {
     final r = (await store.list(CalKinds.event)).firstWhereOrNull((r) => r.id == id);
@@ -122,9 +141,13 @@ class CalendarRepository {
     return addEvent(changed.copyWith(id: _uuid.v4(), repeat: null, skipped: const [], seriesId: seriesId));
   }
 
-  /// Moves an event to a new start and keeps its length.
-  Future<void> moveEvent(CalendarEvent e, DateTime start) =>
-      saveEvent(e.copyWith(start: start, end: e.allDay ? Day.of(start).addDays(e.lastDay.since(e.firstDay)).at() : start.add(e.end.difference(e.start))));
+  /// Moves an event to a new start and keeps its length. Returns the event
+  /// as it is now.
+  Future<CalendarEvent> moveEvent(CalendarEvent e, DateTime start) async {
+    final moved = e.copyWith(start: start, end: e.allDay ? Day.of(start).addDays(e.lastDay.since(e.firstDay)).at() : start.add(e.end.difference(e.start)));
+    await saveEvent(moved);
+    return moved;
+  }
 
   Future<void> saveBrief(EventBrief brief) => store.put(CalKinds.brief, brief.eventId, brief.toJson());
 }

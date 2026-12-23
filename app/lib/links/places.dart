@@ -2,20 +2,21 @@ import 'dart:async';
 
 import 'package:collection/collection.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../data/models.dart';
 import '../features/calendar/kit/day.dart';
 import '../features/calendar/kit/people.dart' as kit;
 import '../features/docs/docs_state.dart';
-import '../features/email/mail_state.dart';
 import '../features/meetings/call_models.dart';
+import '../features/meetings/leave_call.dart';
 import '../features/meetings/meetings_state.dart';
 import '../features/tasks/models.dart';
 import '../features/tasks/tasks_repository.dart';
 import '../state/app_state.dart';
 
-// Going from one part of the app to another: open a chat, a doc, a call or
-// a new mail, and put a task into Tasks.
+// Going from one part of the app to another: open a chat, a doc or a call,
+// and put a task into Tasks. A new email opens in the computer's own mail app.
 
 extension PutValue on Ref {
   /// Sets a `value()` provider. (The app's own `ref.set` is for widgets.)
@@ -108,9 +109,34 @@ const callStartedLine = 'I started a call here. Press the phone button at the to
 /// With [tellChat], a line is posted in that chat when this person is the
 /// first one in the call, so the others know they can join. There is no
 /// ringing yet.
-Future<void> joinCall(Ref ref, Future<(CallTarget, Meeting?)> Function() find, {bool camera = false, String? tellChat}) async {
+///
+/// When a call is on already: [same] says whether it is this one, then it is
+/// only shown. For another one the person is asked first.
+Future<void> joinCall(
+  Ref ref,
+  Future<(CallTarget, Meeting?)> Function() find, {
+  required FutureOr<bool> Function(ActiveCall now) same,
+  bool camera = false,
+  String? tellChat,
+}) async {
   if (_joining) return;
   _joining = true;
+  try {
+    final now = ref.read(activeCallProvider);
+    if (now != null && now.session.state.value.phase != CallPhase.ended) {
+      if (await same(now)) {
+        if (ref.mounted) ref.put(sectionProvider, Section.meetings);
+        return;
+      }
+      if (!ref.mounted || !await ref.read(askToSwitchCallProvider)(now) || !ref.mounted) return;
+    }
+    await _join(ref, find, camera: camera, tellChat: tellChat);
+  } finally {
+    _joining = false;
+  }
+}
+
+Future<void> _join(Ref ref, Future<(CallTarget, Meeting?)> Function() find, {required bool camera, String? tellChat}) async {
   ref.put(callEndedNoteProvider, null);
   ref.put(sectionProvider, Section.meetings);
   try {
@@ -122,8 +148,6 @@ Future<void> joinCall(Ref ref, Future<(CallTarget, Meeting?)> Function() find, {
     }
   } on Object catch (e) {
     if (ref.mounted) ref.put(callEndedNoteProvider, e is CallProblem ? e.message : 'Could not join the call. Check your connection.');
-  } finally {
-    _joining = false;
   }
 }
 
@@ -141,12 +165,13 @@ Future<Meeting> meetingNamed(MeetingsRepository repo, String title) async {
 // Email
 // ---------------------------------------------------------------------------
 
-/// Opens Email with a new mail to [address].
-void writeMailTo(Ref ref, String address) {
-  if (address.trim().isEmpty) return;
-  ref.put(mailMenuOpenProvider, false);
-  ref.put(mailComposeProvider, ComposeStart(to: address.trim()));
-  ref.put(sectionProvider, Section.email);
+/// Opens the computer's own mail app with a new email to [address].
+/// [open] is what opens the link. Tests pass their own.
+Future<void> writeMailTo(String address, {Future<bool> Function(Uri link) open = launchUrl}) async {
+  final to = address.trim();
+  if (to.isEmpty) return;
+  // As a path, so nothing in the address can add a subject or more people.
+  await open(Uri(scheme: 'mailto', path: to));
 }
 
 // ---------------------------------------------------------------------------

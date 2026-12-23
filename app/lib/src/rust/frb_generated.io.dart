@@ -6,7 +6,8 @@
 import 'api/ai.dart';
 import 'api/core.dart';
 import 'api/docs.dart';
-import 'api/mail.dart';
+import 'api/hands.dart';
+import 'api/index.dart';
 import 'api/simple.dart';
 import 'api/vault.dart';
 import 'dart:async';
@@ -23,16 +24,41 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     required super.portManager,
   });
 
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_HandsPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHandsPtr;
+
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_LiveDocPtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveDocPtr;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_LiveEarsPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveEarsPtr;
 
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw);
 
   @protected
+  Hands
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHands(
+    dynamic raw,
+  );
+
+  @protected
   LiveDoc
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveDoc(
+    dynamic raw,
+  );
+
+  @protected
+  LiveEars
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveEars(
+    dynamic raw,
+  );
+
+  @protected
+  Hands
+  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHands(
     dynamic raw,
   );
 
@@ -49,6 +75,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LiveEars
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveEars(
+    dynamic raw,
+  );
+
+  @protected
   FutureOr<void> Function(String)
   dco_decode_DartFn_Inputs_String_Output_unit_AnyhowException(dynamic raw);
 
@@ -56,8 +88,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Object dco_decode_DartOpaque(dynamic raw);
 
   @protected
+  Hands
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHands(
+    dynamic raw,
+  );
+
+  @protected
   LiveDoc
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveDoc(
+    dynamic raw,
+  );
+
+  @protected
+  LiveEars
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveEars(
     dynamic raw,
   );
 
@@ -68,6 +112,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RustStreamSink<AppEventUpdate> dco_decode_StreamSink_app_event_update_Sse(
     dynamic raw,
   );
+
+  @protected
+  RustStreamSink<IndexState> dco_decode_StreamSink_index_state_Sse(dynamic raw);
 
   @protected
   RustStreamSink<List<String>> dco_decode_StreamSink_list_String_Sse(
@@ -82,6 +129,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   RustStreamSink<List<TimelineEntry>>
   dco_decode_StreamSink_list_timeline_entry_Sse(dynamic raw);
+
+  @protected
+  RustStreamSink<LiveHeard> dco_decode_StreamSink_live_heard_Sse(dynamic raw);
 
   @protected
   RustStreamSink<RecoveryState> dco_decode_StreamSink_recovery_state_Sse(
@@ -127,6 +177,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AppEventUpdate dco_decode_app_event_update(dynamic raw);
 
   @protected
+  AskSource dco_decode_ask_source(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
 
   @protected
@@ -139,16 +192,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AppEvent dco_decode_box_autoadd_app_event(dynamic raw);
 
   @protected
-  bool dco_decode_box_autoadd_bool(dynamic raw);
+  PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
-  MailDraft dco_decode_box_autoadd_mail_draft(dynamic raw);
+  IndexDoc dco_decode_box_autoadd_index_doc(dynamic raw);
 
   @protected
-  MailLogin dco_decode_box_autoadd_mail_login(dynamic raw);
-
-  @protected
-  MailServers dco_decode_box_autoadd_mail_servers(dynamic raw);
+  IndexQuery dco_decode_box_autoadd_index_query(dynamic raw);
 
   @protected
   MessageItem dco_decode_box_autoadd_message_item(dynamic raw);
@@ -181,6 +231,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DocTextOp dco_decode_doc_text_op(dynamic raw);
 
   @protected
+  double dco_decode_f_64(dynamic raw);
+
+  @protected
   Failure dco_decode_failure(dynamic raw);
 
   @protected
@@ -191,6 +244,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
+
+  @protected
+  IndexDoc dco_decode_index_doc(dynamic raw);
+
+  @protected
+  IndexDocStamp dco_decode_index_doc_stamp(dynamic raw);
+
+  @protected
+  IndexHit dco_decode_index_hit(dynamic raw);
+
+  @protected
+  IndexQuery dco_decode_index_query(dynamic raw);
+
+  @protected
+  IndexResults dco_decode_index_results(dynamic raw);
+
+  @protected
+  IndexSmartStep dco_decode_index_smart_step(dynamic raw);
+
+  @protected
+  IndexSnippetPart dco_decode_index_snippet_part(dynamic raw);
+
+  @protected
+  IndexSource dco_decode_index_source(dynamic raw);
+
+  @protected
+  IndexState dco_decode_index_state(dynamic raw);
 
   @protected
   PlatformInt64 dco_decode_isize(dynamic raw);
@@ -208,28 +288,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<AppEvent> dco_decode_list_app_event(dynamic raw);
 
   @protected
+  List<AskSource> dco_decode_list_ask_source(dynamic raw);
+
+  @protected
   List<DocStep> dco_decode_list_doc_step(dynamic raw);
 
   @protected
   List<DocTextOp> dco_decode_list_doc_text_op(dynamic raw);
 
   @protected
+  List<IndexDocStamp> dco_decode_list_index_doc_stamp(dynamic raw);
+
+  @protected
+  List<IndexHit> dco_decode_list_index_hit(dynamic raw);
+
+  @protected
+  List<IndexSnippetPart> dco_decode_list_index_snippet_part(dynamic raw);
+
+  @protected
+  List<IndexSource> dco_decode_list_index_source(dynamic raw);
+
+  @protected
   List<Line> dco_decode_list_line(dynamic raw);
 
   @protected
   List<Uint8List> dco_decode_list_list_prim_u_8_strict(dynamic raw);
-
-  @protected
-  List<MailBox> dco_decode_list_mail_box(dynamic raw);
-
-  @protected
-  List<MailFile> dco_decode_list_mail_file(dynamic raw);
-
-  @protected
-  List<MailPerson> dco_decode_list_mail_person(dynamic raw);
-
-  @protected
-  List<MailRow> dco_decode_list_mail_row(dynamic raw);
 
   @protected
   List<Member> dco_decode_list_member(dynamic raw);
@@ -239,12 +322,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint16List dco_decode_list_prim_u_16_strict(dynamic raw);
-
-  @protected
-  List<int> dco_decode_list_prim_u_32_loose(dynamic raw);
-
-  @protected
-  Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
 
   @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
@@ -280,34 +357,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<VoiceChoice> dco_decode_list_voice_choice(dynamic raw);
 
   @protected
+  LiveHeard dco_decode_live_heard(dynamic raw);
+
+  @protected
   LoginMethods dco_decode_login_methods(dynamic raw);
-
-  @protected
-  MailBody dco_decode_mail_body(dynamic raw);
-
-  @protected
-  MailBox dco_decode_mail_box(dynamic raw);
-
-  @protected
-  MailDraft dco_decode_mail_draft(dynamic raw);
-
-  @protected
-  MailFile dco_decode_mail_file(dynamic raw);
-
-  @protected
-  MailLogin dco_decode_mail_login(dynamic raw);
-
-  @protected
-  MailPerson dco_decode_mail_person(dynamic raw);
-
-  @protected
-  MailRow dco_decode_mail_row(dynamic raw);
-
-  @protected
-  MailServer dco_decode_mail_server(dynamic raw);
-
-  @protected
-  MailServers dco_decode_mail_servers(dynamic raw);
 
   @protected
   Member dco_decode_member(dynamic raw);
@@ -334,10 +387,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Account? dco_decode_opt_box_autoadd_account(dynamic raw);
 
   @protected
-  bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
-
-  @protected
-  MailServers? dco_decode_opt_box_autoadd_mail_servers(dynamic raw);
+  PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
   MessagePreview? dco_decode_opt_box_autoadd_message_preview(dynamic raw);
@@ -433,8 +483,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
 
   @protected
+  Hands
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHands(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LiveDoc
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveDoc(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LiveEars
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveEars(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Hands
+  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHands(
     SseDeserializer deserializer,
   );
 
@@ -451,11 +519,29 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LiveEars
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveEars(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Object sse_decode_DartOpaque(SseDeserializer deserializer);
+
+  @protected
+  Hands
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHands(
+    SseDeserializer deserializer,
+  );
 
   @protected
   LiveDoc
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveDoc(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LiveEars
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveEars(
     SseDeserializer deserializer,
   );
 
@@ -466,6 +552,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RustStreamSink<AppEventUpdate> sse_decode_StreamSink_app_event_update_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<IndexState> sse_decode_StreamSink_index_state_Sse(
     SseDeserializer deserializer,
   );
 
@@ -482,6 +573,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   RustStreamSink<List<TimelineEntry>>
   sse_decode_StreamSink_list_timeline_entry_Sse(SseDeserializer deserializer);
+
+  @protected
+  RustStreamSink<LiveHeard> sse_decode_StreamSink_live_heard_Sse(
+    SseDeserializer deserializer,
+  );
 
   @protected
   RustStreamSink<RecoveryState> sse_decode_StreamSink_recovery_state_Sse(
@@ -531,6 +627,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AppEventUpdate sse_decode_app_event_update(SseDeserializer deserializer);
 
   @protected
+  AskSource sse_decode_ask_source(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
@@ -543,16 +642,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AppEvent sse_decode_box_autoadd_app_event(SseDeserializer deserializer);
 
   @protected
-  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
+  PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
-  MailDraft sse_decode_box_autoadd_mail_draft(SseDeserializer deserializer);
+  IndexDoc sse_decode_box_autoadd_index_doc(SseDeserializer deserializer);
 
   @protected
-  MailLogin sse_decode_box_autoadd_mail_login(SseDeserializer deserializer);
-
-  @protected
-  MailServers sse_decode_box_autoadd_mail_servers(SseDeserializer deserializer);
+  IndexQuery sse_decode_box_autoadd_index_query(SseDeserializer deserializer);
 
   @protected
   MessageItem sse_decode_box_autoadd_message_item(SseDeserializer deserializer);
@@ -591,6 +687,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DocTextOp sse_decode_doc_text_op(SseDeserializer deserializer);
 
   @protected
+  double sse_decode_f_64(SseDeserializer deserializer);
+
+  @protected
   Failure sse_decode_failure(SseDeserializer deserializer);
 
   @protected
@@ -601,6 +700,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
+
+  @protected
+  IndexDoc sse_decode_index_doc(SseDeserializer deserializer);
+
+  @protected
+  IndexDocStamp sse_decode_index_doc_stamp(SseDeserializer deserializer);
+
+  @protected
+  IndexHit sse_decode_index_hit(SseDeserializer deserializer);
+
+  @protected
+  IndexQuery sse_decode_index_query(SseDeserializer deserializer);
+
+  @protected
+  IndexResults sse_decode_index_results(SseDeserializer deserializer);
+
+  @protected
+  IndexSmartStep sse_decode_index_smart_step(SseDeserializer deserializer);
+
+  @protected
+  IndexSnippetPart sse_decode_index_snippet_part(SseDeserializer deserializer);
+
+  @protected
+  IndexSource sse_decode_index_source(SseDeserializer deserializer);
+
+  @protected
+  IndexState sse_decode_index_state(SseDeserializer deserializer);
 
   @protected
   PlatformInt64 sse_decode_isize(SseDeserializer deserializer);
@@ -618,10 +744,29 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<AppEvent> sse_decode_list_app_event(SseDeserializer deserializer);
 
   @protected
+  List<AskSource> sse_decode_list_ask_source(SseDeserializer deserializer);
+
+  @protected
   List<DocStep> sse_decode_list_doc_step(SseDeserializer deserializer);
 
   @protected
   List<DocTextOp> sse_decode_list_doc_text_op(SseDeserializer deserializer);
+
+  @protected
+  List<IndexDocStamp> sse_decode_list_index_doc_stamp(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<IndexHit> sse_decode_list_index_hit(SseDeserializer deserializer);
+
+  @protected
+  List<IndexSnippetPart> sse_decode_list_index_snippet_part(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<IndexSource> sse_decode_list_index_source(SseDeserializer deserializer);
 
   @protected
   List<Line> sse_decode_list_line(SseDeserializer deserializer);
@@ -632,18 +777,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<MailBox> sse_decode_list_mail_box(SseDeserializer deserializer);
-
-  @protected
-  List<MailFile> sse_decode_list_mail_file(SseDeserializer deserializer);
-
-  @protected
-  List<MailPerson> sse_decode_list_mail_person(SseDeserializer deserializer);
-
-  @protected
-  List<MailRow> sse_decode_list_mail_row(SseDeserializer deserializer);
-
-  @protected
   List<Member> sse_decode_list_member(SseDeserializer deserializer);
 
   @protected
@@ -651,12 +784,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint16List sse_decode_list_prim_u_16_strict(SseDeserializer deserializer);
-
-  @protected
-  List<int> sse_decode_list_prim_u_32_loose(SseDeserializer deserializer);
-
-  @protected
-  Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
 
   @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
@@ -696,34 +823,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<VoiceChoice> sse_decode_list_voice_choice(SseDeserializer deserializer);
 
   @protected
+  LiveHeard sse_decode_live_heard(SseDeserializer deserializer);
+
+  @protected
   LoginMethods sse_decode_login_methods(SseDeserializer deserializer);
-
-  @protected
-  MailBody sse_decode_mail_body(SseDeserializer deserializer);
-
-  @protected
-  MailBox sse_decode_mail_box(SseDeserializer deserializer);
-
-  @protected
-  MailDraft sse_decode_mail_draft(SseDeserializer deserializer);
-
-  @protected
-  MailFile sse_decode_mail_file(SseDeserializer deserializer);
-
-  @protected
-  MailLogin sse_decode_mail_login(SseDeserializer deserializer);
-
-  @protected
-  MailPerson sse_decode_mail_person(SseDeserializer deserializer);
-
-  @protected
-  MailRow sse_decode_mail_row(SseDeserializer deserializer);
-
-  @protected
-  MailServer sse_decode_mail_server(SseDeserializer deserializer);
-
-  @protected
-  MailServers sse_decode_mail_servers(SseDeserializer deserializer);
 
   @protected
   Member sse_decode_member(SseDeserializer deserializer);
@@ -750,12 +853,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Account? sse_decode_opt_box_autoadd_account(SseDeserializer deserializer);
 
   @protected
-  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
-
-  @protected
-  MailServers? sse_decode_opt_box_autoadd_mail_servers(
-    SseDeserializer deserializer,
-  );
+  PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
   MessagePreview? sse_decode_opt_box_autoadd_message_preview(
@@ -859,8 +957,29 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHands(
+    Hands self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveDoc(
     LiveDoc self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveEars(
+    LiveEars self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHands(
+    Hands self,
     SseSerializer serializer,
   );
 
@@ -879,6 +998,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveEars(
+    LiveEars self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_DartFn_Inputs_String_Output_unit_AnyhowException(
     FutureOr<void> Function(String) self,
     SseSerializer serializer,
@@ -889,8 +1015,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHands(
+    Hands self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveDoc(
     LiveDoc self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveEars(
+    LiveEars self,
     SseSerializer serializer,
   );
 
@@ -903,6 +1043,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_StreamSink_app_event_update_Sse(
     RustStreamSink<AppEventUpdate> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_index_state_Sse(
+    RustStreamSink<IndexState> self,
     SseSerializer serializer,
   );
 
@@ -921,6 +1067,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_StreamSink_list_timeline_entry_Sse(
     RustStreamSink<List<TimelineEntry>> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_live_heard_Sse(
+    RustStreamSink<LiveHeard> self,
     SseSerializer serializer,
   );
 
@@ -982,6 +1134,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_ask_source(AskSource self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
@@ -1000,23 +1155,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_box_autoadd_mail_draft(
-    MailDraft self,
+  void sse_encode_box_autoadd_i_64(
+    PlatformInt64 self,
     SseSerializer serializer,
   );
 
   @protected
-  void sse_encode_box_autoadd_mail_login(
-    MailLogin self,
+  void sse_encode_box_autoadd_index_doc(
+    IndexDoc self,
     SseSerializer serializer,
   );
 
   @protected
-  void sse_encode_box_autoadd_mail_servers(
-    MailServers self,
+  void sse_encode_box_autoadd_index_query(
+    IndexQuery self,
     SseSerializer serializer,
   );
 
@@ -1063,6 +1215,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_doc_text_op(DocTextOp self, SseSerializer serializer);
 
   @protected
+  void sse_encode_f_64(double self, SseSerializer serializer);
+
+  @protected
   void sse_encode_failure(Failure self, SseSerializer serializer);
 
   @protected
@@ -1073,6 +1228,39 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_index_doc(IndexDoc self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_index_doc_stamp(IndexDocStamp self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_index_hit(IndexHit self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_index_query(IndexQuery self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_index_results(IndexResults self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_index_smart_step(
+    IndexSmartStep self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_index_snippet_part(
+    IndexSnippetPart self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_index_source(IndexSource self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_index_state(IndexState self, SseSerializer serializer);
 
   @protected
   void sse_encode_isize(PlatformInt64 self, SseSerializer serializer);
@@ -1090,11 +1278,38 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_app_event(List<AppEvent> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_ask_source(
+    List<AskSource> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_doc_step(List<DocStep> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_doc_text_op(
     List<DocTextOp> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_index_doc_stamp(
+    List<IndexDocStamp> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_index_hit(List<IndexHit> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_index_snippet_part(
+    List<IndexSnippetPart> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_index_source(
+    List<IndexSource> self,
     SseSerializer serializer,
   );
 
@@ -1108,21 +1323,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_mail_box(List<MailBox> self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_list_mail_file(List<MailFile> self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_list_mail_person(
-    List<MailPerson> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_mail_row(List<MailRow> self, SseSerializer serializer);
-
-  @protected
   void sse_encode_list_member(List<Member> self, SseSerializer serializer);
 
   @protected
@@ -1134,18 +1334,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_prim_u_16_strict(
     Uint16List self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_prim_u_32_loose(
-    List<int> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_prim_u_32_strict(
-    Uint32List self,
     SseSerializer serializer,
   );
 
@@ -1204,34 +1392,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_live_heard(LiveHeard self, SseSerializer serializer);
+
+  @protected
   void sse_encode_login_methods(LoginMethods self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_mail_body(MailBody self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_mail_box(MailBox self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_mail_draft(MailDraft self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_mail_file(MailFile self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_mail_login(MailLogin self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_mail_person(MailPerson self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_mail_row(MailRow self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_mail_server(MailServer self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_mail_servers(MailServers self, SseSerializer serializer);
 
   @protected
   void sse_encode_member(Member self, SseSerializer serializer);
@@ -1267,11 +1431,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_opt_box_autoadd_mail_servers(
-    MailServers? self,
+  void sse_encode_opt_box_autoadd_i_64(
+    PlatformInt64? self,
     SseSerializer serializer,
   );
 
@@ -1399,6 +1560,40 @@ class RustLibWire implements BaseWire {
     : _lookup = dynamicLibrary.lookup;
 
   void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHands(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHands(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHandsPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_wren_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHands',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHands =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHandsPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHands(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHands(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHandsPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_wren_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHands',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHands =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHandsPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveDoc(
     ffi.Pointer<ffi.Void> ptr,
   ) {
@@ -1430,5 +1625,39 @@ class RustLibWire implements BaseWire {
       );
   late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveDoc =
       _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveDocPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveEars(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveEars(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveEarsPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_wren_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveEars',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveEars =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveEarsPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveEars(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveEars(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveEarsPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_wren_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveEars',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveEars =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiveEarsPtr
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 }

@@ -128,15 +128,12 @@ void main() {
     await container.read(docsRepositoryProvider).createDoc(title: 'Private notes $stamp');
     await waitFor(tester, find.textContaining('Private notes $stamp'), why: 'the private doc');
 
-    step('7. Meetings and Email start empty and say so.');
+    step('7. Meetings starts empty and says so.');
     await openPart('Meetings');
     await waitFor(tester, find.textContaining('Nothing planned'), why: 'the empty Meetings page');
     noSampleData('Meetings');
     final meeting = await container.read(meetingsRepositoryProvider).startInstant('Standup $stamp');
     expect(meeting.roomId, startsWith('!'), reason: 'the meeting has its own room on the server');
-    await openPart('Email');
-    await waitFor(tester, find.text('Add your email'), why: 'the add-account page');
-    noSampleData('Email');
 
     step('8. Mei\'s device reads what Aina added. The server only holds encrypted events.');
     await tester.pumpWidget(const SizedBox());

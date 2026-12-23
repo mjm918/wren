@@ -19,6 +19,9 @@ class CalKinds {
 
 const _keep = Object();
 
+/// The alert a new timed event starts with: minutes before it begins.
+const newEventAlertMinutes = 10;
+
 /// One calendar in the list on the left: "Mine", "Launch"...
 @immutable
 class WCalendar {
@@ -107,6 +110,7 @@ class CalendarEvent {
     this.skipped = const [],
     this.seriesId,
     this.createdBy,
+    this.meeting,
   });
 
   final String id;
@@ -121,6 +125,11 @@ class CalendarEvent {
 
   /// It has a Wren Meetings call to join.
   final bool call;
+
+  /// The code of the planned meeting this event stands for. "Join" then goes
+  /// to exactly that meeting, and the two are kept in step. Null for an event
+  /// that was not made by planning a meeting.
+  final String? meeting;
 
   /// Minutes before the start to show an alert. Null means no alert.
   final int? alertMinutes;
@@ -147,6 +156,11 @@ class CalendarEvent {
 
   int get minutes => allDay ? 0 : end.difference(start).inMinutes;
 
+  /// The planned meeting follows what happens to this event. One day of a
+  /// repeating event that was changed on its own does not count: it only
+  /// keeps the code, so "Join" still finds the meeting.
+  bool get leadsMeeting => meeting != null && seriesId == null;
+
   CalendarEvent copyWith({
     String? id,
     String? calendarId,
@@ -163,6 +177,7 @@ class CalendarEvent {
     List<Day>? skipped,
     Object? seriesId = _keep,
     Object? createdBy = _keep,
+    Object? meeting = _keep,
   }) =>
       CalendarEvent(
         id: id ?? this.id,
@@ -180,6 +195,7 @@ class CalendarEvent {
         skipped: skipped ?? this.skipped,
         seriesId: identical(seriesId, _keep) ? this.seriesId : seriesId as String?,
         createdBy: identical(createdBy, _keep) ? this.createdBy : createdBy as String?,
+        meeting: identical(meeting, _keep) ? this.meeting : meeting as String?,
       );
 
   /// Timed events are saved as exact moments (UTC), so people in other time
@@ -200,6 +216,7 @@ class CalendarEvent {
         if (skipped.isNotEmpty) 'skipped': [for (final d in skipped) d.iso],
         if (seriesId != null) 'series': seriesId,
         if (createdBy != null) 'by': createdBy,
+        if (meeting != null) 'meeting': meeting,
       };
 
   factory CalendarEvent.fromJson(Map<String, dynamic> j) {
@@ -232,6 +249,10 @@ class CalendarEvent {
       ],
       seriesId: j['series'] as String?,
       createdBy: j['by'] as String?,
+      meeting: switch (j['meeting']) {
+        final String code when code.isNotEmpty => code,
+        _ => null,
+      },
     );
   }
 }

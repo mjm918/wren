@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'core.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `client`, `config`, `history`, `lines`, `pump_text`, `transcript`, `voice`
+// These functions are ignored because they are not marked as `pub`: `client`, `config`, `context_with_sources`, `history`, `lines`, `pump_text`, `transcript`, `voice`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
 
 AiPlace aiPlace({required AiSettings settings}) =>
@@ -19,7 +19,11 @@ Future<List<AiModel>> aiModels({required String baseUrl, String? apiKey}) =>
 Future<AiCheck> aiCheck({required AiSettings settings}) =>
     RustLib.instance.api.crateApiAiAiCheck(settings: settings);
 
-/// Answers a question about a chat (or a doc, mail...). `about` names it.
+/// Answers a question about a chat (or a doc, a task...). `about` names it.
+///
+/// With `sources` (what search found for the question) the AI answers from
+/// those texts and names each one it used by its number, like `[2]`.
+/// Without them nothing changes: it answers from the lines and the text.
 Stream<String> aiAsk({
   required AiSettings settings,
   required String question,
@@ -28,6 +32,7 @@ Stream<String> aiAsk({
   required List<Line> contextLines,
   String? contextText,
   required List<Turn> past,
+  required List<AskSource> sources,
 }) => RustLib.instance.api.crateApiAiAiAsk(
   settings: settings,
   question: question,
@@ -36,6 +41,7 @@ Stream<String> aiAsk({
   contextLines: contextLines,
   contextText: contextText,
   past: past,
+  sources: sources,
 );
 
 /// "Catch up": a few short points about the new messages.
@@ -126,6 +132,21 @@ Future<String> voiceSpeak({
   outPath: outPath,
 );
 
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LiveEars>>
+abstract class LiveEars implements RustOpaqueInterface {
+  void close();
+
+  Future<void> hear({required List<int> pcm});
+
+  /// Opens the connection. The sound is 16 kHz, one channel, 16 bit.
+  static Future<LiveEars> open({required VoiceSettings settings}) =>
+      RustLib.instance.api.crateApiAiLiveEarsOpen(settings: settings);
+
+  /// The words, as they come. Can be taken once. Ends when the connection
+  /// closes; a problem that ends it comes as an error with a plain message.
+  Stream<LiveHeard> words();
+}
+
 class AiCheck {
   final bool ok;
   final bool modelFound;
@@ -209,6 +230,39 @@ class AiSettings {
           model == other.model;
 }
 
+/// One text that search found for a question. The AI reads it and names it
+/// in its answer by `number`, like `[2]`.
+class AskSource {
+  /// 1 or more. The number the answer uses for this text.
+  final int number;
+  final String title;
+
+  /// `chat` or `doc`.
+  final String kind;
+  final String text;
+
+  const AskSource({
+    required this.number,
+    required this.title,
+    required this.kind,
+    required this.text,
+  });
+
+  @override
+  int get hashCode =>
+      number.hashCode ^ title.hashCode ^ kind.hashCode ^ text.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AskSource &&
+          runtimeType == other.runtimeType &&
+          number == other.number &&
+          title == other.title &&
+          kind == other.kind &&
+          text == other.text;
+}
+
 class Heard {
   final String text;
   final String? language;
@@ -246,6 +300,25 @@ class Line {
           sender == other.sender &&
           time == other.time &&
           text == other.text;
+}
+
+/// What live listening gives back: the line so far, or the finished line.
+class LiveHeard {
+  final String text;
+  final bool done;
+
+  const LiveHeard({required this.text, required this.done});
+
+  @override
+  int get hashCode => text.hashCode ^ done.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LiveHeard &&
+          runtimeType == other.runtimeType &&
+          text == other.text &&
+          done == other.done;
 }
 
 class Notes {

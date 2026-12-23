@@ -12,10 +12,11 @@ flutter_rust_bridge = "=2.13.0"
 futures = "0.3"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "fs"] }
 wren-core = { path = "../../crates/wren-core" }
+wren-index = { path = "../../crates/wren-index" }
 wren-ai = { path = "../../crates/wren-ai" }
-wren-mail = { path = "../../crates/wren-mail" }
 wren-vault = { path = "../../crates/wren-vault" }
 wren-docs = { path = "../../crates/wren-docs" }
+wren-hands = { path = "../../crates/wren-hands" }
 getrandom = "0.4"
 serde_json = "1"
 

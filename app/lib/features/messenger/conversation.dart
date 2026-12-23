@@ -13,6 +13,7 @@ import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
+import '../../widgets/toast.dart';
 import '../ai/ai_chat.dart';
 import '../ai/ai_service.dart';
 import 'bubbles.dart';
@@ -33,7 +34,15 @@ class _ConversationState extends ConsumerState<Conversation> {
   final _focus = FocusNode();
   final _scroll = ScrollController();
   final _seen = <String>{};
+  final _rows = _BuiltRows();
   bool _first = true;
+
+  /// A message to scroll to (a search result), until it is on the screen.
+  String? _jumpTo;
+
+  /// The message that is marked right now.
+  String? _marked;
+  Timer? _jumpOff, _markOff;
 
   Timer? _typingOff;
   Timer? _noticeOff;
@@ -58,7 +67,67 @@ class _ConversationState extends ConsumerState<Conversation> {
         _lastRead = last;
         ref.read(chatRepositoryProvider).markRead(widget.chatId).ignore();
       }
+      // Older messages came in: the one to jump to may be among them now.
+      if (_jumpTo != null) _showSoon();
     }, fireImmediately: true);
+    ref.listenManual(chatJumpProvider, (_, jump) => _onJump(jump), fireImmediately: true);
+  }
+
+  // ---- jumping to one message ----------------------------------------------
+
+  void _onJump(ChatJump? jump) {
+    if (jump == null || jump.chatId != widget.chatId) return;
+    // Taken. After this frame, so no provider changes while widgets build.
+    Future.microtask(() {
+      if (mounted && identical(ref.read(chatJumpProvider), jump)) ref.set(chatJumpProvider, null);
+    });
+    _jumpTo = jump.messageId;
+    _jumpOff?.cancel();
+    _jumpOff = Timer(const Duration(seconds: 6), () {
+      if (!mounted || _jumpTo == null) return;
+      _jumpTo = null;
+      ref.toast('This message is gone.', bad: true);
+    });
+    _showSoon();
+  }
+
+  void _showSoon() => WidgetsBinding.instance.addPostFrameCallback((_) => _showMessage());
+
+  int _indexOf(String messageId) =>
+      (ref.read(timelineProvider(widget.chatId)).value ?? const <TimelineEntry>[]).indexWhere((e) => e is MessageEntry && e.message.id == messageId);
+
+  /// Scrolls until the message is on the screen, then marks it for a moment.
+  /// The list only builds the rows near the screen, so it may take a few
+  /// steps of one screen each to get there.
+  Future<void> _showMessage() async {
+    for (var step = 0; step < 60; step++) {
+      final id = _jumpTo;
+      if (!mounted || id == null || !_scroll.hasClients) return;
+      final at = _indexOf(id);
+      // Not in the chat yet. This runs again when more messages come in.
+      if (at < 0) return;
+      final row = _rows.rowOf(id);
+      if (row != null) {
+        _jumpTo = null;
+        _jumpOff?.cancel();
+        await _scroll.position.ensureVisible(row, alignment: .5);
+        if (!mounted) return;
+        setState(() => _marked = id);
+        _markOff?.cancel();
+        _markOff = Timer(const Duration(milliseconds: 1600), () {
+          if (mounted) setState(() => _marked = null);
+        });
+        return;
+      }
+      final built = _rows.oldest;
+      final p = _scroll.position;
+      // The newest message is at offset 0. Older ones are further along.
+      final older = built == null || at < built;
+      final next = (p.pixels + (older ? 1 : -1) * p.viewportDimension * .9).clamp(p.minScrollExtent, p.maxScrollExtent);
+      if (next == p.pixels) return;
+      _scroll.jumpTo(next);
+      await WidgetsBinding.instance.endOfFrame;
+    }
   }
 
   @override
@@ -66,6 +135,8 @@ class _ConversationState extends ConsumerState<Conversation> {
     _typingOff?.cancel();
     _noticeOff?.cancel();
     _recTick?.cancel();
+    _jumpOff?.cancel();
+    _markOff?.cancel();
     if (_recording) ref.read(voiceRecorderProvider)?.cancel().ignore();
     _draft.dispose();
     _focus.dispose();
@@ -241,20 +312,29 @@ class _ConversationState extends ConsumerState<Conversation> {
                   itemBuilder: (context, i) {
                     final index = entries.length - 1 - i;
                     final e = entries[index];
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: switch (e) {
-                        DayEntry(:final label) => Center(child: Text(label, style: t.captionStrong)),
-                        CatchUpEntry() => CatchUpCard(chatId: widget.chatId, entry: e).rise(),
-                        MessageEntry(:final message) => MessageView(
-                          key: ValueKey(message.id),
-                          message: message,
-                          animate: _seen.add(message.id),
-                          delayMs: first ? 60 * index : 0,
-                          onThumb: message.mine ? null : () => ref.read(chatRepositoryProvider).toggleThumb(widget.chatId, message.id).ignore(),
-                        ),
-                        TypingEntry(:final senderName) => TypingView(name: senderName),
-                      },
+                    return _BuiltRow(
+                      rows: _rows,
+                      index: index,
+                      messageId: e is MessageEntry ? e.message.id : null,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: switch (e) {
+                          DayEntry(:final label) => Center(child: Text(label, style: t.captionStrong)),
+                          CatchUpEntry() => CatchUpCard(chatId: widget.chatId, entry: e),
+                          MessageEntry(:final message) => MessageMark(
+                            on: message.id == _marked,
+                            child: MessageView(
+                              key: ValueKey(message.id),
+                              message: message,
+                              // Only a message that has just come in pops. What was in the chat when
+                              // it opened, and older ones met while scrolling up, are simply there.
+                              animate: _seen.add(message.id) && !first && index >= entries.length - 2,
+                              onThumb: message.mine ? null : () => ref.read(chatRepositoryProvider).toggleThumb(widget.chatId, message.id).ignore(),
+                            ),
+                          ),
+                          TypingEntry(:final senderName) => TypingView(name: senderName),
+                        },
+                      ),
                     );
                   },
                 ),
@@ -310,6 +390,80 @@ class _ConversationState extends ConsumerState<Conversation> {
             ],
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// The rows of the chat that are built right now. The list builds only the
+/// ones near the screen.
+class _BuiltRows {
+  final _built = <_BuiltRowState>{};
+
+  /// The row of a message, if it is built.
+  RenderObject? rowOf(String messageId) => _built.where((r) => r.widget.messageId == messageId).firstOrNull?.context.findRenderObject();
+
+  /// The place in the chat of the oldest row that is built.
+  int? get oldest => _built.isEmpty ? null : _built.map((r) => r.widget.index).reduce((a, b) => a < b ? a : b);
+}
+
+class _BuiltRow extends StatefulWidget {
+  const _BuiltRow({required this.rows, required this.index, required this.messageId, required this.child});
+  final _BuiltRows rows;
+
+  /// Its place in the chat, counted from the oldest entry.
+  final int index;
+  final String? messageId;
+  final Widget child;
+
+  @override
+  State<_BuiltRow> createState() => _BuiltRowState();
+}
+
+class _BuiltRowState extends State<_BuiltRow> {
+  @override
+  void initState() {
+    super.initState();
+    widget.rows._built.add(this);
+  }
+
+  @override
+  void dispose() {
+    widget.rows._built.remove(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// A soft band behind a message that was just jumped to. It is there at
+/// once and fades away when [on] goes off.
+class MessageMark extends StatelessWidget {
+  const MessageMark({super.key, required this.on, required this.child});
+  final bool on;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.wt;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          left: -8,
+          right: -8,
+          top: -5,
+          bottom: -5,
+          child: IgnorePointer(
+            child: AnimatedContainer(
+              duration: on ? Duration.zero : const Duration(milliseconds: 500),
+              curve: Curves.easeOut,
+              decoration: BoxDecoration(color: t.accent.withValues(alpha: on ? (t.dark ? .26 : .13) : 0), borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+        ),
+        child,
       ],
     );
   }
@@ -420,8 +574,8 @@ class _SmartRepliesState extends ConsumerState<SmartReplies> {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Icon(WIcons.sparkle, size: 14, color: t.accentText),
-          for (final (i, r) in replies.indexed)
-            WButton(label: r, outlined: true, radius: 9, fontWeight: FontWeight.w400, onTap: () => widget.onPick(r)).pop(delayMs: 40 * i, origin: Alignment.centerLeft),
+          for (final r in replies)
+            WButton(label: r, outlined: true, radius: 9, fontWeight: FontWeight.w400, onTap: () => widget.onPick(r)).pop(origin: Alignment.centerLeft),
         ],
       );
     } else if (_loading) {

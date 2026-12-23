@@ -20,6 +20,8 @@ matrix-sdk = { version = "0.20.0", default-features = false, features = [
 # Only for `crypto::CollectStrategy` (who gets a signal).
 matrix-sdk-base = { version = "0.20.0", default-features = false }
 matrix-sdk-ui = { version = "0.20.0", default-features = false, features = ["rustls-aws-lc-rs"] }
+# The private search index: words and meaning, in one encrypted file.
+wren-index = { path = "../wren-index" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
 futures = "0.3"
@@ -35,7 +37,7 @@ url = "2"
 tempfile = "3"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "std"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "test-util"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "net", "io-util", "test-util"] }
 
 # Keep the debug build small and quick to link: no debug info for the
 # dependencies, line tables only for this crate.

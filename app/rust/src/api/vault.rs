@@ -1,6 +1,6 @@
 //! The vault: secrets kept encrypted with a key in the system keychain
 //! (macOS Keychain, Windows Credential Manager, Linux Secret Service). Holds
-//! the AI and voice keys, mail passwords and the chat sign-in.
+//! the AI and voice keys and the chat sign-in.
 //!
 //! One vault per app folder. The Rust core and the Dart side share it.
 
@@ -87,6 +87,13 @@ pub async fn vault_set(dir: String, name: String, value: String) -> Result<(), F
 
 pub async fn vault_delete(dir: String, name: String) -> Result<(), Failure> {
     run(move || vault_at(Path::new(&dir))?.delete(&name)).await
+}
+
+/// Forgets every secret whose name starts with `prefix` and says how many
+/// there were. The app uses it to clear what a part it no longer has left
+/// behind. An empty `prefix` is an error.
+pub async fn vault_delete_prefix(dir: String, prefix: String) -> Result<u32, Failure> {
+    run(move || Ok(vault_at(Path::new(&dir))?.delete_prefix(&prefix)? as u32)).await
 }
 
 /// Removes a folder's vault and its key in the keychain. For tests, and for

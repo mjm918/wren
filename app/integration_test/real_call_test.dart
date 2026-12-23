@@ -17,12 +17,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:livekit_client/livekit_client.dart' show RoomDebugMethods;
 import 'package:wren/app_overrides.dart';
 import 'package:wren/backend/matrix_records.dart';
 import 'package:wren/backend/team.dart';
+import 'package:wren/features/board/board_state.dart';
+import 'package:wren/features/board/board_view.dart';
+import 'package:wren/features/meetings/call_chat.dart';
 import 'package:wren/features/meetings/call_models.dart';
+import 'package:wren/features/meetings/call_together.dart';
 import 'package:wren/features/meetings/livekit_call.dart';
 import 'package:wren/features/meetings/meetings_state.dart';
+import 'package:wren/features/meetings/together_view.dart';
 import 'package:wren/main.dart';
 import 'package:wren/shell/sidebar.dart';
 import 'package:wren/src/rust/api/core.dart' as rust;
@@ -39,6 +45,14 @@ class _OneTicket implements CallTicketSource {
   final CallTicket _ticket;
   @override
   Future<CallTicket> ticket(String roomId) async => _ticket;
+}
+
+/// Gives a call that is on already.
+class _Same implements CallConnector {
+  _Same(this.session);
+  final CallSession session;
+  @override
+  Future<CallSession> join(CallTarget target, {bool mic = true, bool camera = false}) async => session;
 }
 
 void main() {
@@ -140,7 +154,7 @@ void main() {
     expect(me.name, contains(nameA), reason: 'my own tile shows my team name, not the call server\'s code');
 
     step('call 4. She leaves; the meeting is marked as over.');
-    await tester.tap(find.text('Leave'));
+    await leaveCall(tester);
     await settle(tester, 1500);
     expect(app.read<ActiveCall?>(activeCallProvider), isNull);
     await waitFor(tester, find.text('Call again'), why: 'the meeting to be marked as over once the last person left');
@@ -189,6 +203,95 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
+    step('call 8b. They chat, open a mind map and draw on it at the same time.');
+    final meiSide = ProviderContainer(overrides: [callConnectorProvider.overrideWithValue(_Same(meiCall))]);
+    addTearDown(meiSide.dispose);
+    await meiSide.read(activeCallProvider.notifier).join(CallTarget(roomId: chat, title: 'Aina'), mic: false);
+    meiSide
+      ..listen(callChatProvider, (_, _) {})
+      ..listen(callTogetherProvider, (_, _) {});
+    Future<void> soon(bool Function() ok, String why) async {
+      final end = DateTime.now().add(const Duration(seconds: 15));
+      while (!ok()) {
+        if (DateTime.now().isAfter(end)) fail('Waited 15 s for $why.');
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    final ownId = call.session.state.value.me!.id, meiId = meiCall.state.value.me!.id;
+    await tester.tap(find.byTooltip('Chat'));
+    await settle(tester, 600);
+    await meiSide.read(callChatProvider.notifier).send('Hello from Mei');
+    await waitFor(tester, find.text('Hello from Mei'), why: 'Mei\'s line in the chat');
+    await app.read(callChatProvider.notifier).send('Hello back ${'long ' * 700}'.trim());
+    await soon(() => meiSide.read(callChatProvider).lines.length == 2, 'Aina\'s long line at Mei\'s');
+    expect(meiSide.read(callChatProvider).lines.last.text, app.read(callChatProvider).lines.last.text);
+
+    // A message for one device: only that one takes it.
+    final forMei = <CallMessage>[], big = 'x' * 200000;
+    final listen = meiCall.messages.where((m) => m.topic == 'probe').listen(forMei.add);
+    await call.session.send('probe', {'n': 1}, to: 'somebody-else');
+    await call.session.send('probe', {'n': 2, 'big': big}, to: meiId);
+    await soon(() => forMei.isNotEmpty, 'the large message for Mei');
+    await settle(tester, 500);
+    expect(forMei.map((m) => m.data['n']), [2]);
+    expect(forMei.single.from, ownId);
+    expect(forMei.single.data['big'], big, reason: 'cut into pieces and put together again');
+    await listen.cancel();
+
+    final board = await app.read(boardRepositoryProvider).createBoard(title: 'Plan $stamp');
+    final keep = app.listen(boardsProvider, (_, _) {});
+    await soon(() => app.read(boardProvider(board.id)) != null, 'the new mind map');
+    await app.read(callTogetherProvider.notifier).open(TogetherKind.board, board.id);
+    await soon(() => meiSide.read(callTogetherProvider)?.id == board.id, 'the mind map to open at Mei\'s');
+    await waitFor(tester, find.byType(BoardView), why: 'the mind map on the call screen');
+    final meiLink = CallBoardLink(meiCall, board.id, secret: () => board.secret);
+    final ainaLink = CallBoardLink(call.session, board.id, secret: () => board.secret);
+    final drawn = <Map<String, dynamic>>[];
+    final watch = ainaLink.messages.listen((m) => drawn.add(m.data));
+    await settle(tester, 300);
+    final clock = Stopwatch()..start();
+    for (var i = 0; i < 20; i++) {
+      await meiLink.send({'t': 'probe', 'i': i}, fast: true);
+    }
+    await soon(() => drawn.where((d) => d['t'] == 'probe').length >= 15, 'Mei\'s quick moves');
+    debugPrint('CALL 20 quick moves: ${drawn.where((d) => d['t'] == 'probe').length} came, in ${clock.elapsedMilliseconds} ms');
+    await watch.cancel();
+    keep.close();
+    await app.read(callTogetherProvider.notifier).close();
+    await soon(() => meiSide.read(callTogetherProvider) == null, 'the mind map to close at Mei\'s');
+    expect(tester.takeException(), isNull);
+
+    step('call 8c. Aina\'s network drops for a moment, twice. The call goes on each time.');
+    // The library says "disconnected" for a moment then. The first time only
+    // the line to the server is new, the second time everything is.
+    await app.read(callTogetherProvider.notifier).open(TogetherKind.board, board.id);
+    await soon(() => meiSide.read(callTogetherProvider)?.id == board.id, 'the mind map to open at Mei\'s again');
+    final session = call.session as LiveKitCallSession;
+    for (final all in [false, true]) {
+      final phases = <CallPhase>[];
+      void look() => phases.add(session.state.value.phase);
+      session.state.addListener(look);
+      await session.room.sendSimulateScenario(signalReconnect: !all, fullReconnect: all);
+      await soon(() => phases.contains(CallPhase.reconnecting) && phases.last == CallPhase.live, 'the call to be back (it went ${phases.toSet().map((p) => p.name)})');
+      session.state.removeListener(look);
+      expect(phases, isNot(contains(CallPhase.ended)));
+      expect(app.read<ActiveCall?>(activeCallProvider)?.session, same(session), reason: 'still the same call');
+      await soon(() => session.state.value.others.any((p) => p.id == meiId && p.ready), 'Mei to be there again');
+      await soon(() => meiCall!.state.value.others.any((p) => p.id == ownId && p.ready), 'Aina to be there again for Mei');
+      await soon(() => meiSide.read(callTogetherProvider)?.id == board.id, 'the mind map to be open at Mei\'s after that');
+      final word = 'After the drop ${all ? 2 : 1}';
+      await meiSide.read(callChatProvider.notifier).send(word);
+      await soon(() => app.read(callChatProvider).lines.any((l) => l.text == word), 'Mei\'s line after the drop');
+      await app.read(callChatProvider.notifier).send('$word, too');
+      await soon(() => meiSide.read(callChatProvider).lines.any((l) => l.text == '$word, too'), 'Aina\'s line after the drop');
+    }
+    expect(app.read(callChatProvider).lines.map((l) => l.id).toSet().length, app.read(callChatProvider).lines.length, reason: 'no line twice');
+    expect(meiSide.read(callChatProvider).lines.length, 6, reason: 'no line twice at Mei\'s');
+    await app.read(callTogetherProvider.notifier).close();
+    await soon(() => meiSide.read(callTogetherProvider) == null, 'the mind map to close at Mei\'s again');
+    expect(tester.takeException(), isNull);
+
     step('call 9. Mei leaves; Aina is alone again, then leaves too.');
     await meiCall.leave();
     meiCall = null;
@@ -197,7 +300,7 @@ void main() {
       if (DateTime.now().isAfter(aloneEnd)) fail('Waited 30 s for Mei to be gone from Aina\'s call.');
       await tester.pump(const Duration(milliseconds: 100));
     }
-    await tester.tap(find.text('Leave'));
+    await leaveCall(tester);
     await settle(tester, 1500);
     expect(app.read<ActiveCall?>(activeCallProvider), isNull);
     await closeApp();
