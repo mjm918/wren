@@ -214,6 +214,12 @@ impl Doors {
             if full(&self.doors) {
                 return Err(Refusal::Full);
             }
+            // The app makes a new link only when the old one is off and no guest
+            // is in the call. One who lost the connection does not come back by
+            // the old link.
+            for old in self.doors.values_mut().filter(|d| d.room == room && !d.open) {
+                end_door(old, now);
+            }
             let door = Door { room: room.to_owned(), open, key: None, guests: Vec::new(), rev: 1, host_seen: now, changed: watch::Sender::new(1), knocks: Vec::new() };
             self.doors.insert(link.to_owned(), door);
         }
@@ -278,7 +284,11 @@ impl Doors {
     /// knows, so a person can always be taken out of the call. None means that
     /// they never were in it.
     pub fn send_away(&mut self, link: &str, room: &str, guest: &str, now: Instant) -> Result<Option<Eviction>, Refusal> {
-        let door = self.host_door(link, room, now)?;
+        self.host_door(link, room, now)?;
+        // They may have come in by another link of this meeting.
+        let theirs = self.guest_door.get(guest).filter(|l| self.doors.get(*l).is_some_and(|d| d.room == room));
+        let by = theirs.cloned().unwrap_or_else(|| link.to_owned());
+        let door = self.doors.get_mut(&by).ok_or(Refusal::NotFound)?;
         let at = door.guests.iter().position(|g| g.id == guest);
         let never_in = at.is_some_and(|at| matches!(door.guests[at].state, GuestState::Waiting | GuestState::Refused));
         if let Some(at) = at {
@@ -514,6 +524,44 @@ mod tests {
         assert_eq!(d.guest_view(&id, "wrong", now).err(), Some(Refusal::NotFound));
         assert_eq!(d.seat(&id, "", now), Err(Refusal::NotFound));
         assert_eq!(d.leave(&id, "wrong"), Err(Refusal::NotFound));
+    }
+
+    #[test]
+    fn taking_out_works_whichever_link_they_came_by() {
+        let now = Instant::now();
+        let mut d = open(now);
+        let (id, secret) = d.knock(LINK, "Sam", HOME, now).unwrap();
+        d.let_in(LINK, ROOM, &id, now).unwrap();
+
+        // Two teammates made a link at the same moment: both doors are open.
+        let other = link_id(&[7; 16], ROOM);
+        d.put(&other, ROOM, true, now).unwrap();
+        assert!(d.is_in(ROOM, &format!("guest:{id}")), "an open link keeps its guests");
+        let out = d.send_away(&other, ROOM, &id, now).unwrap();
+        assert_eq!(out, Some(Eviction { room: ROOM.into(), identity: format!("guest:{id}") }));
+        assert!(!d.is_in(ROOM, &format!("guest:{id}")));
+        assert_eq!(d.seat(&id, &secret, now), Err(Refusal::NotFound), "and they do not get back in");
+        assert_eq!(d.guest_view(&id, &secret, now).unwrap().0.state, GuestState::Removed);
+
+        // Another meeting cannot do that to them.
+        let (id, _) = d.knock(LINK, "Ann", HOME, now).unwrap();
+        d.let_in(LINK, ROOM, &id, now).unwrap();
+        let far = link_id(&[8; 16], "room-2");
+        d.put(&far, "room-2", true, now).unwrap();
+        d.send_away(&far, "room-2", &id, now).unwrap();
+        assert!(d.is_in(ROOM, &format!("guest:{id}")));
+    }
+
+    #[test]
+    fn a_new_link_ends_the_one_that_was_turned_off() {
+        let now = Instant::now();
+        let mut d = open(now);
+        let (id, secret) = d.knock(LINK, "Sam", HOME, now).unwrap();
+        d.let_in(LINK, ROOM, &id, now).unwrap();
+        d.put(LINK, ROOM, false, now).unwrap();
+        assert!(d.seat(&id, &secret, now).is_ok(), "turned off: who is in stays");
+        d.put(&link_id(&[7; 16], ROOM), ROOM, true, now).unwrap();
+        assert_eq!(d.seat(&id, &secret, now), Err(Refusal::NotFound), "replaced: the old link is over");
     }
 
     #[test]
