@@ -126,10 +126,16 @@ fn init_logs() {
 
 /// Run a test body with a hard time limit.
 pub async fn run<F: Future<Output = ()>>(body: F) {
+    run_for(TEST_TIMEOUT, body).await;
+}
+
+/// Like [`run`], for a test that needs its own time limit (it sends
+/// hundreds of messages).
+pub async fn run_for<F: Future<Output = ()>>(limit: Duration, body: F) {
     init_logs();
     ensure_server().await;
-    if tokio::time::timeout(TEST_TIMEOUT, body).await.is_err() {
-        panic!("the test took longer than {TEST_TIMEOUT:?}");
+    if tokio::time::timeout(limit, body).await.is_err() {
+        panic!("the test took longer than {limit:?}");
     }
 }
 
@@ -491,7 +497,12 @@ pub async fn shared_room(a: &Device, b: &Device, name: &str) -> String {
     )
     .await
     .expect("create room");
+    join_invited(a, b, &room_id).await;
+    room_id
+}
 
+/// B was invited to A's room: B joins, and A waits until it knows.
+pub async fn join_invited(a: &Device, b: &Device, room_id: &str) {
     let mut b_rooms = Seen::new(b.core.watch_rooms());
     b_rooms
         .wait_latest("B sees the invite", |rooms| {
@@ -501,7 +512,7 @@ pub async fn shared_room(a: &Device, b: &Device, name: &str) -> String {
                 .then_some(())
         })
         .await;
-    t("accept invite", b.core.accept_invite(&room_id))
+    t("accept invite", b.core.accept_invite(room_id))
         .await
         .expect("accept invite");
     b_rooms
@@ -523,7 +534,6 @@ pub async fn shared_room(a: &Device, b: &Device, name: &str) -> String {
                 .then_some(())
         })
         .await;
-    room_id
 }
 
 /// Send a text and wait until the server has it. Returns the event id.

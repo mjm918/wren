@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/tokens.dart';
-import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import 'calendar_logic.dart';
 import 'calendar_look.dart';
@@ -104,7 +103,7 @@ class MonthGrid extends StatelessWidget {
                                 onOpenDay: onOpenDay,
                                 onCreateAllDay: onCreateAllDay,
                                 draft: draft != null && draft!.firstDay <= from.addDays(w * 7 + i) && draft!.lastDay >= from.addDays(w * 7 + i) ? draft : null,
-                              ).rise(1 + w),
+                              ),
                             ),
                         ],
                       ),

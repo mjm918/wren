@@ -14,6 +14,7 @@ import 'package:wren/features/meetings/meetings_home.dart';
 import 'package:wren/features/meetings/meetings_screen.dart';
 import 'package:wren/features/meetings/meetings_state.dart';
 import 'package:wren/features/meetings/notes_panel.dart';
+import 'package:wren/features/meetings/remote_control.dart';
 import 'package:wren/main.dart';
 import 'package:wren/shell/sidebar.dart';
 import 'package:wren/state/app_state.dart';
@@ -137,13 +138,27 @@ class HandSession implements CallSession {
   @override
   ValueListenable<CallSnapshot> get state => box;
   @override
-  Widget? videoFor(String participantId, {bool screen = false}) => null;
+  Widget? videoFor(String participantId) => null;
   @override
   Future<void> setMic(bool on) async {}
   @override
   Future<void> setCamera(bool on) async {}
   @override
-  Future<void> setScreenShare(bool on) async {}
+  Future<List<ScreenSource>> screenSources() async => const [];
+  @override
+  Future<void> shareScreens(List<ScreenSource> sources) async {}
+  @override
+  Future<void> stopSharing([String? screenId]) async {}
+  @override
+  ScreenSource? sourceOf(String screenId) => null;
+  @override
+  Widget? videoOfScreen(String screenId) => null;
+  @override
+  Stream<CallMessage> get messages => const Stream.empty();
+  @override
+  Future<void> send(String topic, Map<String, dynamic> data, {String? to, bool fast = false}) async {}
+  @override
+  FutureOr<void> Function()? hear(String participantId, void Function(Uint8List pcm) onSound) => null;
   @override
   Future<void> setHandRaised(bool up) async {}
   @override
@@ -185,7 +200,7 @@ void main() {
       expect(s.state.value.me!.micOn, isFalse);
       await s.setCamera(true);
       expect(s.state.value.me!.cameraOn, isTrue);
-      await s.setScreenShare(true);
+      await s.shareScreens([DemoCallSession.sources.first]);
       expect(s.state.value.me!.screenSharing, isTrue);
       await s.setHandRaised(true);
       expect(s.state.value.me!.handRaised, isTrue);
@@ -422,6 +437,92 @@ void main() {
         }
       }
     });
+
+    test('tiles: two, three and four shown screens share the large place at the same size', () {
+      // The large place of a stage of 1000 x 600 is three quarters of it.
+      const place = Size(742.5, 600);
+
+      // Two are stacked: that shows a 16:10 picture larger than side by side.
+      expect(layoutShownTiles(place, 2), const [Rect.fromLTWH(0, 0, 742.5, 295), Rect.fromLTWH(0, 305, 742.5, 295)]);
+      // In a wide, low place it is the other way round.
+      expect(layoutShownTiles(const Size(1000, 300), 2), const [
+        Rect.fromLTWH(0, 0, 495, 300),
+        Rect.fromLTWH(505, 0, 495, 300),
+      ]);
+
+      // Three and four make a grid of two by two. The third alone in its row sits in the middle.
+      final three = layoutShownTiles(place, 3);
+      expect(three[0], const Rect.fromLTWH(0, 0, 366.25, 295));
+      expect(three[1], const Rect.fromLTWH(376.25, 0, 366.25, 295));
+      expect(three[2].size, three[0].size);
+      expect(three[2].top, 305);
+      expect(three[2].center.dx, closeTo(place.width / 2, .01));
+      final four = layoutShownTiles(place, 4);
+      expect(four[0], const Rect.fromLTWH(0, 0, 366.25, 295));
+      expect(four[3], const Rect.fromLTWH(376.25, 305, 366.25, 295));
+      expect(layoutShownTiles(place, 1), [Offset.zero & place]);
+      expect(layoutShownTiles(place, 0), isEmpty);
+
+      // On the stage they take the large place, and the people stand in the column as before.
+      const size = Size(1000, 600);
+      final withPeople = layoutCallTiles(size, ['s1', 's2', 'mei', 'dan', 'me'], sameSize: ['s1', 's2']);
+      expect(withPeople['s1'], const Rect.fromLTWH(0, 0, 742.5, 295));
+      expect(withPeople['s2'], const Rect.fromLTWH(0, 305, 742.5, 295));
+      final oneLarge = layoutCallTiles(size, ['s1', 'mei', 'dan', 'me'], main: 's1');
+      for (final id in ['mei', 'dan', 'me']) {
+        expect(withPeople[id], oneLarge[id], reason: 'the column is the same as next to one large tile');
+        expect(withPeople[id]!.left, 752.5);
+        expect(withPeople[id]!.right, closeTo(1000, .01));
+      }
+      // With nobody for the column they take the whole stage.
+      expect(layoutCallTiles(size, ['s1', 's2'], sameSize: ['s1', 's2']), const {
+        's1': Rect.fromLTWH(0, 0, 495, 600),
+        's2': Rect.fromLTWH(505, 0, 495, 600),
+      });
+      // One shown thing alone is not laid out this way, and one large tile wins over it.
+      expect(layoutCallTiles(size, ['s1', 'mei'], sameSize: ['s1']), layoutCallTiles(size, ['s1', 'mei']));
+      expect(
+        layoutCallTiles(size, ['s1', 's2', 'mei'], main: 's2', sameSize: ['s1', 's2']),
+        layoutCallTiles(size, ['s1', 's2', 'mei'], main: 's2'),
+      );
+
+      // In stages of every shape: the same size for all, the picture as large as it can be, nothing on top of
+      // something else and nothing outside the stage.
+      for (final stage in const [Size(1000, 600), Size(520, 400), Size(1500, 420), Size(420, 900), Size(1200, 1200)]) {
+        for (final people in [0, 1, 5]) {
+          for (var n = 2; n <= 4; n++) {
+            final screens = [for (var i = 0; i < n; i++) 's$i'];
+            final ids = [...screens, for (var i = 0; i < people; i++) 'p$i'];
+            final rects = layoutCallTiles(stage, ids, sameSize: screens);
+            final why = '$n screens, $people people, $stage';
+            expect(rects.length, n + people, reason: why);
+            final first = rects['s0']!;
+            double picture(Size tile) => tile.width < tile.height * 1.6 ? tile.width : tile.height * 1.6;
+            for (final id in screens) {
+              expect(rects[id]!.width, closeTo(first.width, .01), reason: why);
+              expect(rects[id]!.height, closeTo(first.height, .01), reason: why);
+            }
+            final area = people == 0 ? stage : Size(stage.width - 10 - (stage.width - 10) / 4, stage.height);
+            for (var cols = 1; cols <= n; cols++) {
+              final rows = (n / cols).ceil();
+              final other = Size((area.width - 10 * (cols - 1)) / cols, (area.height - 10 * (rows - 1)) / rows);
+              final least = greaterThanOrEqualTo(picture(other) - .01);
+              expect(picture(first.size), least, reason: '$why, against $cols columns');
+            }
+            final all = rects.values.toList();
+            for (var i = 0; i < all.length; i++) {
+              final r = all[i];
+              final inside = (Offset.zero & stage).inflate(.01).intersect(r) == r;
+              expect(inside, isTrue, reason: '$why: $r');
+              for (var j = i + 1; j < all.length; j++) {
+                final apart = !all[i].deflate(.5).overlaps(all[j].deflate(.5));
+                expect(apart, isTrue, reason: '$why: ${all[i]} and ${all[j]}');
+              }
+            }
+          }
+        }
+      }
+    });
   });
 
   group('Meetings home', () {
@@ -492,7 +593,7 @@ void main() {
       expect(find.byType(MeetingsHome), findsNothing);
       expect(find.textContaining('Only you, encrypted'), findsOneWidget);
       expect(find.text('No one else is here yet.'), findsOneWidget);
-      expect(find.textContaining('Copy the code wren-'), findsOneWidget);
+      expect(find.text('Copy invitation'), findsOneWidget);
       expect(find.byType(SelfView), findsNothing, reason: 'alone, I am the big tile');
       final session = connector.opened.single;
       expect(session.state.value.participants.single.isMe, isTrue);
@@ -634,10 +735,17 @@ void main() {
       // Sharing puts my screen in the large tile.
       await tester.tap(find.byTooltip('Share your screen'));
       await wait(tester, 600);
+      expect(me().screenSharing, isFalse, reason: 'first I pick what to share');
+      await tester.tap(find.text('Built-in display'));
+      await wait(tester, 200);
+      await tester.tap(find.text('Share').last);
+      await wait(tester, 600);
       expect(me().screenSharing, isTrue);
       expect(find.text('You are sharing your screen.'), findsOneWidget);
       expect(tileRect(tester, 'Your screen').width, greaterThan(tileRect(tester, 'Mei Tanaka').width * 2));
-      await tester.tap(find.byTooltip('Stop sharing your screen'));
+      await tester.tap(find.byTooltip('You are sharing'));
+      await wait(tester, 400);
+      await tester.tap(find.text('Stop sharing'));
       await wait(tester, 600);
       expect(me().screenSharing, isFalse);
       expect(find.text('Your screen'), findsNothing);
@@ -728,6 +836,14 @@ void main() {
       expect(session.state.value.phase, CallPhase.live);
 
       await tester.tap(find.text('Leave'));
+      await wait(tester, 400);
+      expect(find.text('Leave this meeting?'), findsOneWidget, reason: 'it asks first');
+      await tester.tap(find.text('Cancel'));
+      await wait(tester, 400);
+      expect(session.state.value.phase, CallPhase.live, reason: 'I stay');
+      await tester.tap(find.text('Leave'));
+      await wait(tester, 400);
+      await tester.tap(find.text('Leave meeting'));
       await wait(tester, 800);
       expect(find.byType(MeetingsHome), findsOneWidget);
       expect(find.byType(CallView), findsNothing);
@@ -741,6 +857,8 @@ void main() {
       await joinLive(tester);
       expect(connector.opened.length, 2);
       await tester.tap(find.byTooltip('Leave the meeting'));
+      await wait(tester, 400);
+      await tester.tap(find.text('Leave meeting'));
       await wait(tester, 800);
       expect(find.byType(MeetingsHome), findsOneWidget);
       expect(connector.opened.last.state.value.phase, CallPhase.ended);
@@ -755,6 +873,9 @@ void main() {
       await tester.tap(find.text('Join now'));
       await wait(tester, 800);
       await tester.tap(find.text('Leave'));
+      await wait(tester, 400);
+      expect(find.text('End this meeting?'), findsOneWidget, reason: 'nobody else is here');
+      await tester.tap(find.text('End meeting'));
       await wait(tester, 800);
 
       expect(find.byType(MeetingsHome), findsOneWidget);
@@ -784,6 +905,19 @@ void main() {
       session.box.value = session.box.value.copyWith(phase: CallPhase.reconnecting, problem: () => null);
       await wait(tester, 300);
       expect(find.text('Reconnecting…'), findsOneWidget);
+
+      // For a moment nobody is there to see. The others are still in the call,
+      // so leaving now does not end it for them.
+      final there = session.box.value;
+      session.box.value = there.copyWith(participants: [there.me!]);
+      await wait(tester, 300);
+      await tester.tap(find.text('Leave'));
+      await wait(tester, 500);
+      expect(find.text('Leave this meeting?'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await wait(tester, 500);
+      expect(session.left, isFalse);
+      session.box.value = there;
 
       session.box.value = session.box.value.copyWith(phase: CallPhase.ended, problem: () => 'The call was lost. Check your connection.');
       await wait(tester, 800);
@@ -926,7 +1060,7 @@ void main() {
     testWidgets('the caption language can be picked', (tester) async {
       await open(tester, overrides: [callAiProvider.overrideWithValue(const DemoCallAi())]);
       await joinLive(tester);
-      await tester.tap(find.text('English'));
+      await tester.tap(find.text('As spoken'));
       await wait(tester, 400);
       for (final language in callCaptionLanguages) {
         expect(find.text(language), findsWidgets, reason: language);
@@ -954,6 +1088,285 @@ void main() {
       await tester.tap(find.widgetWithText(WButton, 'AI notes'));
       await wait(tester, 600);
       expect(find.byType(NotesPanel), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await close(tester);
+    });
+  });
+
+  group('Several screens at once', () {
+    const mei = SharedScreen(id: 's-mei', ownerId: 'mei', ownerName: 'Mei Tanaka', aspect: 1.6);
+    const dan = SharedScreen(id: 's-dan', ownerId: 'dan', ownerName: 'Daniel Okafor', aspect: 1.6);
+    const ravi = SharedScreen(id: 's-ravi', ownerId: 'ravi', ownerName: 'Ravi Menon', whole: false);
+    const mine = SharedScreen(id: 's-me', ownerId: 'me', ownerName: 'Aina Rahman', mine: true);
+
+    /// A call with four people in it. The test says who shows what.
+    Future<HandSession> start(WidgetTester tester, {Size size = big}) async {
+      final session = HandSession(boardNow.subtract(const Duration(minutes: 3)));
+      session.box.value = session.box.value.copyWith(
+        participants: [
+          ...session.box.value.participants,
+          const CallParticipant(id: 'dan', name: 'Daniel Okafor'),
+          const CallParticipant(id: 'ravi', name: 'Ravi Menon'),
+        ],
+      );
+      await open(tester, size: size, connector: HandConnector(session));
+      await joinLive(tester);
+      return session;
+    }
+
+    Future<void> show(WidgetTester tester, HandSession session, List<SharedScreen> screens) async {
+      session.box.value = session.box.value.copyWith(screens: screens);
+      await wait(tester, 500);
+    }
+
+    Rect rectOf(Element e) {
+      final box = e.renderObject! as RenderBox;
+      return box.localToGlobal(Offset.zero) & box.size;
+    }
+
+    /// The stage's own button on the tile with this label.
+    Finder sizeButton(WidgetTester tester, String label) {
+      final tile = tileRect(tester, label);
+      return find.byElementPredicate((e) => e.widget is ResizeButton && tile.contains(rectOf(e).center));
+    }
+
+    Future<void> doubleClick(WidgetTester tester, Offset at) async {
+      await tester.tapAt(at);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tapAt(at);
+      await wait(tester, 500);
+    }
+
+    void same(Rect a, Rect b, {String? reason}) {
+      for (final (x, y) in [(a.left, b.left), (a.top, b.top), (a.width, b.width), (a.height, b.height)]) {
+        expect(x, closeTo(y, .01), reason: '${reason ?? ''} $a, $b');
+      }
+    }
+
+    /// The button never lies on what the screen has over it, and both stay inside their tile.
+    void buttonsAreClear(WidgetTester tester) {
+      final bars = [for (final e in find.byType(CallBar).evaluate()) rectOf(e)];
+      for (final e in find.byType(ResizeButton).evaluate()) {
+        final button = rectOf(e);
+        expect(bars.any((bar) => bar.inflate(4).overlaps(button)), isFalse, reason: 'button $button, bars $bars');
+        final tiles = [for (final t in find.byType(CallTile).evaluate()) rectOf(t)];
+        final tile = tiles.where((t) => t.contains(button.center)).single;
+        expect(button.topLeft - tile.topLeft, const Offset(10, 10));
+      }
+    }
+
+    testWidgets('two screens share the large place at the same size; Enlarge and Back change that', (tester) async {
+      final session = await start(tester);
+      final handle = tester.ensureSemantics();
+
+      // One screen alone is large, as it always was, and has nothing to change its size.
+      await show(tester, session, [mei]);
+      final place = tileRect(tester, 'Mei\'s screen');
+      expect(place.width, greaterThan(tileRect(tester, 'Daniel Okafor').width * 2));
+      expect(find.byType(ResizeButton), findsNothing);
+      expect(find.text('Ask to control'), findsOneWidget);
+
+      await show(tester, session, [mei, dan]);
+      final a = tileRect(tester, 'Mei\'s screen'), b = tileRect(tester, 'Daniel\'s screen');
+      expect(a.size, b.size);
+      same(a.expandToInclude(b), place, reason: 'together they fill the large place');
+      expect(a.overlaps(b), isFalse);
+      expect(a.height, greaterThan(tileRect(tester, 'Daniel Okafor').height), reason: 'neither is a small tile');
+      for (final person in ['Mei Tanaka', 'Daniel Okafor', 'Ravi Menon', 'You']) {
+        expect(tileRect(tester, person).left, greaterThan(place.right), reason: '$person stays in the column');
+      }
+      expect(find.byTooltip('Enlarge'), findsNWidgets(2));
+      expect(find.bySemanticsLabel('Enlarge'), findsWidgets);
+      expect(find.byTooltip('Back to normal size'), findsNothing);
+      expect(find.text('Ask to control'), findsNWidgets(2), reason: 'what lies over a screen is still there');
+      buttonsAreClear(tester);
+
+      await tester.tap(sizeButton(tester, 'Daniel\'s screen'));
+      await wait(tester, 500);
+      same(tileRect(tester, 'Daniel\'s screen'), place, reason: 'the whole large place');
+      final small = tileRect(tester, 'Mei\'s screen');
+      expect(small.left, greaterThan(place.right), reason: 'the other one is a small tile in the column');
+      expect(small.width, lessThan(place.width / 2));
+      expect(find.byTooltip('Back to normal size'), findsOneWidget);
+      expect(find.bySemanticsLabel('Back to normal size'), findsWidgets);
+      expect(find.byTooltip('Enlarge'), findsNothing);
+      expect(find.text('Ask to control'), findsOneWidget);
+      buttonsAreClear(tester);
+
+      await tester.tap(find.byTooltip('Back to normal size'));
+      await wait(tester, 500);
+      same(tileRect(tester, 'Mei\'s screen'), a);
+      same(tileRect(tester, 'Daniel\'s screen'), b);
+      expect(find.byTooltip('Enlarge'), findsNWidgets(2));
+      expect(find.text('Ask to control'), findsNWidgets(2));
+      handle.dispose();
+      expect(tester.takeException(), isNull);
+      await close(tester);
+    });
+
+    testWidgets('a double-click enlarges and puts back; one click does nothing; two fast clicks count once', (
+      tester,
+    ) async {
+      final session = await start(tester);
+      await show(tester, session, [mei, dan]);
+      final a = tileRect(tester, 'Mei\'s screen'), b = tileRect(tester, 'Daniel\'s screen');
+      final place = a.expandToInclude(b);
+
+      await tester.tapAt(b.center);
+      await wait(tester, 600);
+      same(tileRect(tester, 'Daniel\'s screen'), b, reason: 'one click is not enough');
+
+      await doubleClick(tester, b.center);
+      same(tileRect(tester, 'Daniel\'s screen'), place);
+      await doubleClick(tester, place.center);
+      same(tileRect(tester, 'Mei\'s screen'), a);
+      same(tileRect(tester, 'Daniel\'s screen'), b);
+
+      // The button of the first tile stays under the mouse when the tile grows.
+      final button = tester.getCenter(sizeButton(tester, 'Mei\'s screen'));
+      await doubleClick(tester, button);
+      same(tileRect(tester, 'Mei\'s screen'), place, reason: 'the second click did not put it back');
+      expect(tester.getCenter(find.byTooltip('Back to normal size')), button, reason: 'the button did not move');
+      expect(tester.getSize(find.byType(ResizeButton)), const Size(28, 28));
+      await tester.tapAt(button);
+      await wait(tester, 500);
+      same(tileRect(tester, 'Mei\'s screen'), a);
+      expect(tester.takeException(), isNull);
+      await close(tester);
+    });
+
+    testWidgets('a new screen does not take the place of the enlarged one; when that one ends all are at normal size', (
+      tester,
+    ) async {
+      final session = await start(tester);
+      await show(tester, session, [mei, dan]);
+      final place = tileRect(tester, 'Mei\'s screen').expandToInclude(tileRect(tester, 'Daniel\'s screen'));
+      await tester.tap(sizeButton(tester, 'Mei\'s screen'));
+      await wait(tester, 500);
+      same(tileRect(tester, 'Mei\'s screen'), place);
+
+      await show(tester, session, [mei, dan, ravi]);
+      same(tileRect(tester, 'Mei\'s screen'), place, reason: 'what I enlarged stays');
+      final fresh = tileRect(tester, 'Ravi\'s window');
+      expect(fresh.left, greaterThan(place.right), reason: 'the new one is a small tile');
+      expect(fresh.width, closeTo(tileRect(tester, 'Daniel\'s screen').width, .01));
+
+      // A click on a small screen enlarges that one instead.
+      await tester.tapAt(fresh.center);
+      await wait(tester, 500);
+      same(tileRect(tester, 'Ravi\'s window'), place);
+      expect(tileRect(tester, 'Mei\'s screen').left, greaterThan(place.right));
+      expect(find.byTooltip('Back to normal size'), findsOneWidget);
+
+      // The enlarged one is not shown any more.
+      await show(tester, session, [mei, dan]);
+      final a = tileRect(tester, 'Mei\'s screen'), b = tileRect(tester, 'Daniel\'s screen');
+      expect(a.size, b.size);
+      same(a.expandToInclude(b), place);
+      expect(find.byTooltip('Enlarge'), findsNWidgets(2));
+      expect(find.byTooltip('Back to normal size'), findsNothing);
+
+      // With nothing enlarged a new one joins the others: three of the same size in the large place.
+      await show(tester, session, [mei, dan, ravi]);
+      final three = [
+        for (final label in ['Mei\'s screen', 'Daniel\'s screen', 'Ravi\'s window']) tileRect(tester, label),
+      ];
+      final places = layoutShownTiles(place.size, 3);
+      for (var i = 0; i < 3; i++) {
+        same(three[i], places[i].shift(place.topLeft));
+        expect(three[i].size, three[0].size);
+        expect(three[i].width, greaterThan(tileRect(tester, 'Mei Tanaka').width * 1.2), reason: 'not a small tile');
+      }
+      same(three[0].expandToInclude(three[1]).expandToInclude(three[2]), place);
+      expect(find.byTooltip('Enlarge'), findsNWidgets(3));
+      expect(find.text('Ask to control'), findsNWidgets(2), reason: 'a window cannot be controlled');
+      buttonsAreClear(tester);
+      expect(tester.takeException(), isNull);
+      await close(tester);
+    });
+
+    testWidgets('my own screen counts as a shown thing, and five screens still fit', (tester) async {
+      final session = await start(tester, size: small);
+      await show(tester, session, [mine, mei]);
+      expect(find.text('You are sharing your screen.'), findsOneWidget, reason: 'mine is a note, not a picture');
+      final theirs = tileRect(tester, 'Mei\'s screen'), own = tileRect(tester, 'Your screen');
+      expect(own.size, theirs.size);
+      final place = theirs.expandToInclude(own);
+      expect(find.byTooltip('Enlarge'), findsNWidgets(2));
+      expect(find.text('Ask to control'), findsOneWidget);
+
+      await tester.tap(sizeButton(tester, 'Your screen'));
+      await wait(tester, 500);
+      same(tileRect(tester, 'Your screen'), place);
+      expect(find.text('You are sharing your screen.'), findsOneWidget);
+      await doubleClick(tester, place.center);
+      same(tileRect(tester, 'Your screen'), own);
+
+      // Four share the large place. The fifth waits in the column, where a click enlarges it.
+      const more = [
+        SharedScreen(id: 's-mei-2', ownerId: 'mei', ownerName: 'Mei Tanaka', whole: false, number: 1),
+        SharedScreen(id: 's-mei-3', ownerId: 'mei', ownerName: 'Mei Tanaka', whole: false, number: 2),
+      ];
+      await show(tester, session, [mei, dan, ...more, mine]);
+      final four = [
+        for (final label in ['Mei\'s screen', 'Daniel\'s screen', 'Mei\'s window 1', 'Mei\'s window 2'])
+          tileRect(tester, label),
+      ];
+      for (final r in four) {
+        expect(r.size, four.first.size);
+        final inside = place.inflate(.01).contains(r.topLeft) && place.inflate(.01).contains(r.bottomRight);
+        expect(inside, isTrue, reason: '$r in $place');
+      }
+      expect(find.byTooltip('Enlarge'), findsNWidgets(4));
+      final fifth = tileRect(tester, 'Your screen');
+      expect(fifth.left, greaterThan(place.right));
+      final tiles = [for (final e in find.byType(CallTile).evaluate()) rectOf(e)];
+      expect(tiles.length, lessThanOrEqualTo(9));
+      final inColumn = tiles.where((t) => t.left > place.right).length;
+      expect(inColumn, lessThanOrEqualTo(5), reason: 'four in the column, and me');
+      final window = Offset.zero & small;
+      for (var i = 0; i < tiles.length; i++) {
+        expect(window.inflate(.01).intersect(tiles[i]), tiles[i], reason: 'a tile is outside the window');
+        for (var j = i + 1; j < tiles.length; j++) {
+          expect(tiles[i].deflate(.5).overlaps(tiles[j].deflate(.5)), isFalse);
+        }
+      }
+      buttonsAreClear(tester);
+      await tester.tapAt(fifth.center);
+      await wait(tester, 500);
+      same(tileRect(tester, 'Your screen'), place);
+      expect(find.byTooltip('Back to normal size'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await close(tester);
+    });
+
+    testWidgets('alone with two screens of my own: they take the whole stage, with my picture over it', (tester) async {
+      final session = HandSession(boardNow.subtract(const Duration(minutes: 3)));
+      session.box.value = session.box.value.copyWith(participants: [session.box.value.me!]);
+      await open(tester, connector: HandConnector(session));
+      await joinLive(tester);
+      await show(tester, session, const [
+        SharedScreen(id: 's-me-1', ownerId: 'me', ownerName: 'Aina Rahman', mine: true, number: 1),
+        SharedScreen(id: 's-me-2', ownerId: 'me', ownerName: 'Aina Rahman', mine: true, number: 2),
+      ]);
+      final a = tileRect(tester, 'Your screen 1'), b = tileRect(tester, 'Your screen 2');
+      expect(a.size, b.size);
+      expect(a.overlaps(b), isFalse);
+      expect(find.byType(CallTile), findsNWidgets(2), reason: 'there is nobody for a column');
+      final self = tester.getRect(find.byType(SelfView));
+      expect(self.right, closeTo(a.expandToInclude(b).right - 12, .01), reason: 'no empty column at the right');
+      expect(find.byTooltip('Enlarge'), findsNWidgets(2));
+      for (final e in find.byType(ResizeButton).evaluate()) {
+        expect(rectOf(e).overlaps(self), isFalse);
+      }
+
+      await tester.tap(sizeButton(tester, 'Your screen 2'));
+      await wait(tester, 500);
+      expect(tileRect(tester, 'Your screen 2').width, greaterThan(tileRect(tester, 'Your screen 1').width * 2));
+      await tester.tap(find.byTooltip('Back to normal size'));
+      await wait(tester, 500);
+      same(tileRect(tester, 'Your screen 1'), a);
+      same(tileRect(tester, 'Your screen 2'), b);
       expect(tester.takeException(), isNull);
       await close(tester);
     });
@@ -1007,6 +1420,11 @@ void main() {
         await tester.tap(find.byTooltip('Mute'));
         await tester.tap(find.byTooltip('Raise your hand'));
         await tester.tap(find.byTooltip('Share your screen'));
+        await wait(tester, 500);
+        expect(tester.takeException(), isNull, reason: 'picking a screen');
+        await tester.tap(find.text('Built-in display'));
+        await wait(tester, 200);
+        await tester.tap(find.text('Share').last);
         await wait(tester, 700);
         expect(connector.opened.single.state.value.me!.screenSharing, isTrue);
         expect(tester.takeException(), isNull, reason: 'sharing, muted, hand up');
@@ -1018,10 +1436,14 @@ void main() {
           final r = box.localToGlobal(Offset.zero) & box.size;
           expect(window.contains(r.topLeft) && window.contains(r.bottomRight - const Offset(.01, .01)), isTrue, reason: '$r');
         }
-        final self = tester.getRect(find.byType(SelfView));
-        expect(window.contains(self.topLeft) && window.contains(self.bottomRight), isTrue);
+        // Next to a shown screen I stand in the column, not on top of it.
+        expect(find.byType(SelfView), findsNothing);
+        expect(find.byWidgetPredicate((w) => w is CallTile && w.label == 'You'), findsOneWidget);
 
-        await tester.tap(find.byTooltip('Stop sharing your screen'));
+        await tester.tap(find.byTooltip('You are sharing'));
+        await wait(tester, 400);
+        await tester.tap(find.text('Stop sharing'));
+        await wait(tester, 400);
         await tester.tap(find.text('Grid'));
         await wait(tester, 700);
         await tester.tap(find.byTooltip('Turn live captions off'));
@@ -1029,6 +1451,8 @@ void main() {
         expect(tester.takeException(), isNull, reason: 'captions off');
 
         await tester.tap(find.byTooltip('Leave the meeting'));
+        await wait(tester, 400);
+        await tester.tap(find.text('Leave meeting'));
         await wait(tester, 800);
         expect(find.byType(MeetingsHome), findsOneWidget);
         expect(tester.takeException(), isNull, reason: 'back on the list');
@@ -1042,10 +1466,11 @@ void main() {
         await joinLive(tester, camera: true);
         await wait(tester, 800);
         final self = tester.getRect(find.byType(SelfView));
-        final aiFace = tester.getRect(
-          find.descendant(of: find.byWidgetPredicate((w) => w is CallTile && w.ai), matching: find.byType(Avatar)),
-        );
-        expect(self.overlaps(aiFace), isFalse, reason: 'self $self, face $aiFace');
+        for (final e in find.descendant(of: find.byType(CallTile), matching: find.byType(Avatar)).evaluate()) {
+          final box = e.renderObject! as RenderBox;
+          final face = box.localToGlobal(Offset.zero) & box.size;
+          expect(self.overlaps(face), isFalse, reason: 'self $self, face $face');
+        }
         expect(self.width, greaterThanOrEqualTo(96));
 
         // Same in speaker view, where it floats over the large tile.

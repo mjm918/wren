@@ -15,6 +15,9 @@ class _Probe implements AiProbe {
   Future<List<String>> listModels(String baseUrl, String? key) async => ['gpt'];
   @override
   Future<void> checkVoiceKey(String key) async {}
+
+  @override
+  Future<void> tryModel(String baseUrl, String? key, String model) async {}
 }
 
 Future<void> _wait(WidgetTester t, int ms) async {

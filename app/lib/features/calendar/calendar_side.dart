@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -104,7 +103,7 @@ class CalendarSide extends ConsumerWidget {
                         onPick: onGoTo,
                         onMonth: (m) => ref.set(calendarMiniMonthProvider, m),
                       ),
-                    ).rise(),
+                    ),
                     GroupLabel(
                       'Calendars',
                       padding: const EdgeInsets.fromLTRB(22, 14, 16, 2),
@@ -134,7 +133,7 @@ class CalendarSide extends ConsumerWidget {
                             ),
                         ],
                       ),
-                    ).rise(2),
+                    ),
                     const GroupLabel('Up next', padding: EdgeInsets.fromLTRB(22, 20, 22, 8)),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -169,12 +168,12 @@ class CalendarSide extends ConsumerWidget {
                           ),
                         ),
                       ),
-                    ).rise(4),
+                    ),
                     GroupLabel(week == today.weekStart ? 'This week' : 'Week ${focus.isoWeek}', padding: const EdgeInsets.fromLTRB(22, 20, 22, 8)),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       child: _WeekCard(week: week, occs: weekOccs, now: now),
-                    ).rise(6),
+                    ),
                   ],
                 ),
               ),
@@ -358,9 +357,7 @@ class _WeekCard extends StatelessWidget {
                           width: 9,
                           height: top == 0 ? 3.0 : math.max(3.0, 34 * mins[i] / top),
                           decoration: BoxDecoration(color: i == busiest ? t.accent : t.f4, borderRadius: BorderRadius.circular(3)),
-                        )
-                            .animate(delay: Duration(milliseconds: 240 + 60 * i))
-                            .scaleY(begin: 0, end: 1, alignment: Alignment.bottomCenter, duration: const Duration(milliseconds: 700), curve: WMotion.spring),
+                        ),
                       ],
                     ],
                   ),

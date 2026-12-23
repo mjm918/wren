@@ -97,7 +97,7 @@ final spacesHubProvider = Provider<SpacesHub?>((ref) {
 /// and the server forgets it for me. Returns the rooms wiped right away.
 Future<List<String>> wipeRoomsWhenLeft() {
   final ns = rust.appNamespace();
-  return rust.forgetRoomsWhenLeft(roomTypes: [for (final k in const [SpaceKind.list, SpaceKind.calendar, SpaceKind.doc]) '$ns.${k.typeName}']);
+  return rust.forgetRoomsWhenLeft(roomTypes: [for (final k in const [SpaceKind.list, SpaceKind.calendar, SpaceKind.doc, SpaceKind.board]) '$ns.${k.typeName}']);
 }
 
 /// Sharing lists, calendars and docs with people. Null while signed out.

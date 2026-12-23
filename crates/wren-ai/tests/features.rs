@@ -704,7 +704,7 @@ fn trim_context_keeps_numbers_and_respects_the_budget() {
         doc("One", "doc", &"a".repeat(1_000)),
         doc("Empty", "doc", "   "),
         doc("Three", "CHAT", &format!("{}tail", "b".repeat(1_000))),
-        doc("Four", "mail", "short and whole"),
+        doc("Four", "task", "short and whole"),
         doc("Five", "event", &"e".repeat(1_000)),
         doc("Six", "task", &"f".repeat(1_000)),
     ];
@@ -720,7 +720,7 @@ fn trim_context_keeps_numbers_and_respects_the_budget() {
     assert!(!kept[2].cut);
     assert_eq!(kept[2].text, "short and whole");
     assert_eq!(kept[2].title, "Four");
-    assert_eq!(kept[2].kind, "mail");
+    assert_eq!(kept[2].kind, "task");
     let total: usize = kept.iter().map(|d| d.text.chars().count()).sum();
     assert!(total <= 1_000 + kept.len(), "{total}");
 

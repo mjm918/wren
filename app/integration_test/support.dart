@@ -107,3 +107,12 @@ Future<void> waitFor(WidgetTester tester, Finder what, {int seconds = 30, String
 /// Waits until [s] gives a value that passes [ok].
 Future<T> until<T>(Stream<T> s, bool Function(T) ok, {int seconds = 40, required String why}) =>
     s.quick.firstWhere(ok).timeout(Duration(seconds: seconds), onTimeout: () => fail('Waited $seconds s for $why'));
+
+/// Leaves the call that is on: the button, then yes to the question.
+Future<void> leaveCall(WidgetTester tester) async {
+  await tester.tap(find.text('Leave'));
+  await settle(tester, 700);
+  final yes = find.text('End meeting').evaluate().isNotEmpty ? find.text('End meeting') : find.text('Leave meeting');
+  await waitFor(tester, yes, why: 'the question before leaving');
+  await tester.tap(yes);
+}

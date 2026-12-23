@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/app_state.dart';
 import '../../state/clock.dart';
+import '../ai/ai_service.dart' show AiProblem;
 import 'call_models.dart';
 import 'demo_call.dart';
 
@@ -45,6 +46,10 @@ final callShareNotesProvider = Provider<CallShareNotes?>((ref) => null);
 /// 0 is the grid, 1 is the speaker view.
 final callLayoutProvider = value<int>(0);
 
+/// Goes up by one when Esc is pressed and there is nothing else for it to
+/// close. The call's stage then puts an enlarged screen back to normal size.
+final callStageBackProvider = value<int>(0);
+
 /// Whether the AI notes panel is open. Null means the user has not picked
 /// yet: open when the window is wide.
 final callNotesOpenProvider = value<bool?>(null);
@@ -56,9 +61,23 @@ final callCaptionsOnProvider = value<bool>(true);
 /// Action items already sent to Tasks in this call.
 final callAddedTasksProvider = value<Set<CallActionItem>>(const {});
 
+/// Whether the chat panel is open. It takes the place of the notes.
+final callChatOpenProvider = value<bool>(false);
+
+/// Whether the chat is on the screen, so new lines count as read.
+final callChatWatchedProvider = value<bool>(false);
+
+/// Whether the notes are on the screen. They are only written while they are.
+final callNotesWatchedProvider = value<bool>(false);
+
+/// Whether anybody's words are being turned into text in this call, also when
+/// I do not look at captions myself.
+final callCaptionsRunningProvider = value<bool>(false);
+
 /// The language captions are shown in. The real [CallAi] reads this.
-final callCaptionLanguageProvider = value<String>('English');
-const callCaptionLanguages = ['English', 'Spanish', 'French', 'German', 'Japanese', 'Bengali'];
+final callCaptionLanguageProvider = value<String>(asSpoken);
+const asSpoken = 'As spoken';
+const callCaptionLanguages = [asSpoken, 'English', 'Spanish', 'French', 'German', 'Japanese', 'Bengali'];
 
 /// The call that is on right now.
 @immutable
@@ -83,6 +102,11 @@ class ActiveCallController extends Notifier<ActiveCall?> {
   Future<void> Function()? endForGuests;
   Set<String> _speaking = const {};
   DateTime? _since;
+
+  /// Who else is in the call. While the line is lost nobody is there to see;
+  /// then these are the people who were there before.
+  List<CallParticipant> get others => _others;
+  List<CallParticipant> _others = const [];
 
   /// Adds up talk time once a second, so a long turn shows while it lasts.
   Timer? _count;
@@ -121,11 +145,15 @@ class ActiveCallController extends Notifier<ActiveCall?> {
     ref.read(callAddedTasksProvider.notifier).set(const {});
     _talk.value = const {};
     _speaking = const {};
+    _others = const [];
     _since = _now();
     session.state.addListener(_changed);
     _count?.cancel();
     _count = Timer.periodic(const Duration(seconds: 1), (_) => _changed());
     state = ActiveCall(target: target, session: session, meeting: meeting, talk: _talk);
+    // Somebody is in it now. For a planned meeting this is what makes its row
+    // say "Live" for the others.
+    if (meeting != null) unawaited(ref.read(meetingsRepositoryProvider).markLive(meeting.id).catchError((Object _) {}));
     _changed();
   }
 
@@ -133,6 +161,7 @@ class ActiveCallController extends Notifier<ActiveCall?> {
     final session = _session;
     if (session == null) return;
     final snap = session.state.value;
+    if (snap.phase == CallPhase.live) _others = snap.others;
 
     // Add the time since the last change to everyone who was talking.
     final now = _now();
@@ -170,7 +199,7 @@ class ActiveCallController extends Notifier<ActiveCall?> {
     if (call == null || session == null) return;
     final snap = session.state.value;
     final meeting = call.meeting;
-    final last = meeting != null && snap.others.every((p) => p.guest);
+    final last = meeting != null && _others.every((p) => p.guest);
     // Asked now: once the call is gone, so is what it needs.
     final guests = last ? endForGuests?.call() : null;
     session.state.removeListener(_changed);
@@ -202,7 +231,7 @@ final callEndedNoteProvider = value<String?>(null);
 /// Captions and notes for the live call.
 @immutable
 class CallLiveAi {
-  const CallLiveAi({this.caption, this.lines = const [], this.notesText = '', this.writing = false});
+  const CallLiveAi({this.caption, this.lines = const [], this.notesText = '', this.writing = false, this.problem});
 
   /// The line being said right now.
   final CaptionLine? caption;
@@ -216,10 +245,18 @@ class CallLiveAi {
   /// True while new notes are being written.
   final bool writing;
 
+  /// Why there are no captions right now, in plain words.
+  final String? problem;
+
   CallNotes get notes => CallNotes.parse(notesText);
 
-  CallLiveAi copyWith({CaptionLine? caption, List<CaptionLine>? lines, String? notesText, bool? writing}) =>
-      CallLiveAi(caption: caption ?? this.caption, lines: lines ?? this.lines, notesText: notesText ?? this.notesText, writing: writing ?? this.writing);
+  CallLiveAi copyWith({CaptionLine? caption, List<CaptionLine>? lines, String? notesText, bool? writing, String? Function()? problem}) => CallLiveAi(
+    caption: caption ?? this.caption,
+    lines: lines ?? this.lines,
+    notesText: notesText ?? this.notesText,
+    writing: writing ?? this.writing,
+    problem: problem == null ? this.problem : problem(),
+  );
 }
 
 /// Listens to the captions of the live call and keeps the notes fresh.
@@ -232,12 +269,27 @@ class CallLiveAiController extends Notifier<CallLiveAi> {
   /// New lines came in while notes were being written.
   bool _stale = false;
 
+  CallSession? _session;
+
+  /// How many lines the notes were last written from.
+  int _written = 0;
+
   @override
   CallLiveAi build() {
     final ai = ref.watch(callAiProvider);
     final call = ref.watch(activeCallProvider);
     final run = ++_run;
     _stale = false;
+    // The AI can change while a call is on (a key was added). What was said
+    // so far stays.
+    final kept = call != null && identical(call.session, _session) ? stateOrNull : null;
+    _session = call?.session;
+    if (kept == null) _written = 0;
+    if (ai != null) {
+      ref.listen(callNotesWatchedProvider, (_, on) {
+        if (on && state.lines.length > _written) _write(ai);
+      });
+    }
     ref.onDispose(() {
       _captions?.cancel();
       _notes?.cancel();
@@ -250,24 +302,28 @@ class CallLiveAiController extends Notifier<CallLiveAi> {
       // Start after this build is done, so the first lines can change state.
       scheduleMicrotask(() {
         if (run != _run || !ref.mounted) return;
-        _captions = ai.captions(call.session).listen((line) => _heard(ai, line), onError: (Object _) {});
+        _captions = ai.captions(call.session).listen(
+          (line) => _heard(ai, line),
+          onError: (Object e) => state = state.copyWith(problem: () => e is AiProblem ? e.message : 'The captions stopped.'),
+        );
       });
     }
-    return const CallLiveAi();
+    return kept == null ? const CallLiveAi() : CallLiveAi(lines: kept.lines, notesText: kept.notesText);
   }
 
   void _heard(CallAi ai, CaptionLine line) {
     if (!line.done) {
-      state = state.copyWith(caption: line);
+      state = state.copyWith(caption: line, problem: () => null);
       return;
     }
-    state = state.copyWith(caption: line, lines: [...state.lines, line]);
+    state = state.copyWith(caption: line, lines: [...state.lines, line], problem: () => null);
     // Several lines can end close together. Write notes once for all of them.
-    _soon?.cancel();
-    _soon = Timer(const Duration(milliseconds: 150), () => _write(ai));
+    if (_soon?.isActive ?? false) return;
+    _soon = Timer(ai.notesPause(state.lines.length), () => _write(ai));
   }
 
   void _write(CallAi ai) {
+    if (!ai.hasNotes || state.lines.isEmpty || !ref.read(callNotesWatchedProvider)) return;
     // One set of notes at a time. A half-written one is never thrown away:
     // it finishes, then the notes are written again with the new lines.
     if (_notes != null) {
@@ -275,6 +331,7 @@ class CallLiveAiController extends Notifier<CallLiveAi> {
       return;
     }
     final first = state.notesText.isEmpty;
+    _written = state.lines.length;
     final buffer = StringBuffer();
     state = state.copyWith(writing: true);
 

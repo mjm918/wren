@@ -127,7 +127,7 @@ impl AiClient {
         hide_thinking(self.chat_stream(messages))
     }
 
-    /// Writes or rewrites text for chat, docs and email, streamed.
+    /// Writes or rewrites text for chat and docs, streamed.
     ///
     /// With a `draft`, the draft is rewritten the way `instruction` says.
     /// Without one, new text is written. `tone` is a free word such as

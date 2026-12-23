@@ -434,6 +434,7 @@ void main() {
       expect(within(row('post'), 'Write the launch story'), findsOneWidget);
 
       await tester.enterText(find.byKey(const ValueKey('task-notes-field')), 'Two short parts.');
+      await tester.pump();
       await tester.tap(find.text('Details'));
       await settle(tester);
       expect((await taskOf(tester, 'post')).notes, 'Two short parts.');

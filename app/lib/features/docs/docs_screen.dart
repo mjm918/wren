@@ -8,8 +8,9 @@ import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/controls.dart';
 import '../../widgets/icons.dart';
-import '../../widgets/motion.dart';
 import '../../widgets/surfaces.dart';
+import '../board/board_docs.dart';
+import '../board/board_state.dart';
 import 'comments_panel.dart';
 import 'doc_editor.dart';
 import 'doc_list.dart';
@@ -30,8 +31,21 @@ class DocsScreen extends ConsumerWidget {
     final picked = ref.watch(selectedDocProvider);
     final doc = docs.firstWhereOrNull((d) => d.id == picked) ?? docsInListOrder(docs, folders).firstOrNull;
 
+    final boardId = ref.watch(selectedBoardProvider);
+    final board = boardId == null ? null : ref.watch(boardProvider(boardId));
+
     return LayoutBuilder(
       builder: (context, box) {
+        if (board != null) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(width: _list, child: DocList(selectedId: null)),
+              const Hairline(vertical: true),
+              Expanded(child: BoardPage(board: board)),
+            ],
+          );
+        }
         final wide = box.maxWidth >= _list + 1 + _minPage + _panel + 8;
         final open = doc != null && (ref.watch(docCommentsOpenProvider) ?? wide);
         void toggle() => ref.set(docCommentsOpenProvider, !open);
@@ -64,7 +78,7 @@ class DocsScreen extends ConsumerWidget {
                                           padding: const EdgeInsets.fromLTRB(0, 8, 8, 8),
                                           child: DocCommentsPanel(doc: doc, onClose: toggle),
                                         ),
-                                      ).animate().fadeIn(duration: const Duration(milliseconds: 220))
+                                      ).animate().fadeIn(duration: const Duration(milliseconds: 90))
                                     : const SizedBox(width: 0),
                               ),
                             ],
@@ -78,8 +92,8 @@ class DocsScreen extends ConsumerWidget {
                             width: _panel,
                             child: DocCommentsPanel(doc: doc, onClose: toggle, floating: true)
                                 .animate()
-                                .fadeIn(duration: const Duration(milliseconds: 200))
-                                .moveX(begin: 14, end: 0, duration: const Duration(milliseconds: 300), curve: WMotion.easeOut),
+                                .fadeIn(duration: const Duration(milliseconds: 90))
+                                .moveX(begin: 14, end: 0, duration: WMotion.open, curve: WMotion.easeOut),
                           ),
                       ],
                     ),
@@ -127,7 +141,7 @@ class _NoDoc extends ConsumerWidget {
                           },
                         ),
                       ],
-                    ).rise(),
+                    ),
                   ),
                 ),
         ),

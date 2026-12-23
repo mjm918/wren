@@ -9,6 +9,7 @@ import 'package:wren/features/meetings/guest_door.dart';
 import 'package:wren/features/meetings/guest_link.dart';
 import 'package:wren/features/meetings/guests_state.dart';
 import 'package:wren/features/meetings/guests_ui.dart';
+import 'package:wren/features/meetings/invitation.dart';
 import 'package:wren/features/meetings/meetings_state.dart';
 import 'package:wren/main.dart';
 import 'package:wren/shell/app_shell.dart';
@@ -76,17 +77,34 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   }
 
-  testWidgets('Invite copies a link that opens the call, and tells the server and the team', (tester) async {
-    await open(tester);
+  /// The message "Copy invitation" writes for the call that is on.
+  Future<String> invitation(ProviderContainer app, {GuestLink? link}) async {
+    final m = (await meetings.watchMeetings().first).last;
+    return invitationText(
+      from: app.read(chatRepositoryProvider).me.name,
+      title: m.title,
+      code: m.code,
+      start: m.start,
+      length: m.length,
+      live: true,
+      link: link == null ? null : 'https://team.example.com/meet/${link.id}#${link.secret}',
+    );
+  }
+
+  testWidgets('Invite copies an invitation whose link opens the call, and tells the server and the team', (tester) async {
+    final app = await open(tester);
     await tester.tap(find.text('Invite'));
     await wait(tester);
     expect(find.text('Guests'), findsOneWidget);
     expect(find.byType(WSwitch), findsNothing, reason: 'nothing to turn off yet');
-    await tester.tap(find.widgetWithText(WButton, 'Copy guest link').last);
+    expect(find.text('Copy guest link'), findsNothing, reason: 'the invitation carries the link now');
+    await tester.tap(find.widgetWithText(WButton, 'Copy invitation').last);
     await wait(tester);
 
     final link = (await meetings.watchMeetings().first).last.guests!;
-    expect(copied.single, 'https://team.example.com/meet/${link.id}#${link.secret}');
+    expect(copied.single, await invitation(app, link: link));
+    expect(copied.single, contains('The meeting is on now.'));
+    expect(copied.single, contains('https://team.example.com/meet/${link.id}#${link.secret}\n'));
     expect(door.open[link.id], isTrue);
     expect(unlockForGuests(link, door.locked!), (key: session.key.value.key, title: 'Launch plan'));
     expect(door.said.join(), isNot(contains(link.secret)), reason: 'the server never hears the secret');
@@ -94,7 +112,7 @@ void main() {
 
     // Again: the same link.
     await tester.pump(const Duration(seconds: 3));
-    await tester.tap(find.widgetWithText(WButton, 'Copy guest link').last);
+    await tester.tap(find.widgetWithText(WButton, 'Copy invitation').last);
     await wait(tester);
     expect(copied, hasLength(2));
     expect(copied.last, copied.first);
@@ -112,12 +130,14 @@ void main() {
     // Off, and then copied: a new link. The old one stays off.
     await tester.tap(find.byType(WSwitch));
     await wait(tester, 2500); // until it no longer says "Copied"
-    await tester.tap(find.text('Copy new guest link'));
+    expect(find.text('The guest link is off. The next invitation you copy has a new link.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(WButton, 'Copy invitation').last);
     await wait(tester);
     final next = (await meetings.watchMeetings().first).last.guests!;
     expect(next.id, isNot(link.id));
     expect(next.secret, isNot(link.secret));
-    expect(copied.last, 'https://team.example.com/meet/${next.id}#${next.secret}');
+    expect(copied.last, await invitation(app, link: next));
+    expect(copied.last, isNot(contains(link.secret)));
     expect((door.open[link.id], door.open[next.id]), (false, true));
     expect(session.key.value.madeAt, 100, reason: 'nobody was sent away, so the key stays');
     await close(tester);
@@ -268,10 +288,14 @@ void main() {
     await open(tester);
     await tester.tap(find.text('Invite'));
     await wait(tester);
-    await tester.tap(find.widgetWithText(WButton, 'Copy guest link').last);
+    await tester.tap(find.widgetWithText(WButton, 'Copy invitation').last);
     await wait(tester);
-    expect(copied, isEmpty);
-    expect((await meetings.watchMeetings().first).last.guests, isNull);
+    // The invitation still works for people with Wren. It has no link in it.
+    final m = (await meetings.watchMeetings().first).last;
+    expect(copied.single, isNot(contains('http')));
+    expect(copied.single, contains('Join in the Wren app'));
+    expect(copied.single, endsWith(m.code));
+    expect(m.guests, isNull);
     expect(find.textContaining("Your team's server does not have guest links yet."), findsWidgets);
     await close(tester);
   });
@@ -304,28 +328,60 @@ void main() {
     final app = await open(tester, meeting: false);
     expect(app.read(callGuestsProvider).possible, isFalse);
     expect(find.byType(InviteButton), findsNothing);
-    expect(find.text('Copy guest link'), findsNothing);
+    expect(find.text('Copy invitation'), findsNothing, reason: 'a chat call has no code to invite with');
     await close(tester);
   });
 
-  testWidgets('The button on my own tile copies the link and says so', (tester) async {
-    await open(tester);
-    await tester.tap(find.text('Copy guest link'));
+  testWidgets('The button on my own tile copies the whole invitation and says so', (tester) async {
+    final app = await open(tester);
+    expect(find.textContaining('Copy the code'), findsNothing);
+    final before = tester.getSize(find.ancestor(of: find.text('Copy invitation'), matching: find.byType(AnimatedContainer)).first);
+    await tester.tap(find.text('Copy invitation'));
     await wait(tester);
-    expect(copied.single, startsWith('https://team.example.com/meet/'));
+    final link = (await meetings.watchMeetings().first).last.guests!;
+    expect(copied.single, await invitation(app, link: link));
     expect(find.text('Copied'), findsOneWidget);
+    expect(tester.getSize(find.ancestor(of: find.text('Copied'), matching: find.byType(AnimatedContainer)).first), before, reason: 'the button keeps its size');
     await wait(tester, 2500);
     expect(find.text('Copied'), findsNothing);
-    await tester.tap(find.textContaining('Copy the code'));
-    await wait(tester, 200);
-    expect(copied.last, (await meetings.watchMeetings().first).last.code);
+    await close(tester);
+  });
+
+  testWidgets('Without guest links the invitation has the code and how to join in Wren', (tester) async {
+    await tester.pumpWidget(const SizedBox());
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.reset);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
+      return null;
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        // No guest door: a team whose server has no guest links.
+        overrides: [...overrides().take(3), sectionProvider.overrideWith(() => Val(Section.meetings))],
+        child: const WrenApp(home: AppShell()),
+      ),
+    );
+    await wait(tester, 1000);
+    final app = ProviderScope.containerOf(tester.element(find.byType(AppShell)));
+    final made = await meetings.startInstant('Launch plan');
+    await app.read(activeCallProvider.notifier).join(made.target, meeting: made);
+    await wait(tester, 1000);
+    await tester.tap(find.text('Invite'));
+    await wait(tester);
+    expect(find.text('Guests'), findsNothing);
+    await tester.tap(find.widgetWithText(WButton, 'Copy invitation').last);
+    await wait(tester);
+    expect(copied.single, await invitation(app));
+    expect(copied.single, isNot(contains('http')));
     await close(tester);
   });
 
   testWidgets('The narrow window keeps an invite button and nothing overflows', (tester) async {
     await open(tester, size: const Size(1080, 680));
     expect(find.byType(InviteButton), findsOneWidget);
-    expect(find.text('Copy guest link'), findsOneWidget, reason: 'on my tile while I am alone');
+    expect(find.text('Copy invitation'), findsOneWidget, reason: 'on my tile while I am alone');
     await close(tester);
   });
 }

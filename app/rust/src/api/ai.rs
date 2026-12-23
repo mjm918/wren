@@ -4,6 +4,7 @@
 //! by the app's vault on the Dart side and are never stored here.
 
 use flutter_rust_bridge::for_generated::anyhow::anyhow;
+use flutter_rust_bridge::frb;
 use futures::StreamExt;
 use wren_ai::{
     AiClient, AiConfig, AiError, AiStream, ChatChunk, ChatLine, ChatMessage, ContextDoc, SummaryOptions, VoiceClient,
@@ -156,7 +157,49 @@ pub async fn ai_check(settings: AiSettings) -> Res<AiCheck> {
     Ok(AiCheck { ok: i.ok, model_found: i.model_found, latency_ms: i.latency_ms, note: i.note })
 }
 
-/// Answers a question about a chat (or a doc, mail...). `about` names it.
+/// One text that search found for a question. The AI reads it and names it
+/// in its answer by `number`, like `[2]`.
+pub struct AskSource {
+    /// 1 or more. The number the answer uses for this text.
+    pub number: u32,
+    pub title: String,
+    /// `chat` or `doc`.
+    pub kind: String,
+    pub text: String,
+}
+
+/// The most sources one question takes.
+const MAX_SOURCES: usize = 64;
+
+/// The texts the AI reads, in the order that makes its `[n]` mean the
+/// source with that `number`: the AI counts the texts from 1, so source
+/// `n` goes to place `n`. A number nobody has gets an empty text, which is
+/// not sent but still counted. What the app sent along itself (`own`, the
+/// open chat) comes after the sources.
+fn context_with_sources(sources: Vec<AskSource>, own: Option<ContextDoc>) -> Vec<ContextDoc> {
+    let mut context: Vec<ContextDoc> = Vec::new();
+    for source in sources {
+        let place = source.number as usize;
+        if place == 0 || place > MAX_SOURCES {
+            continue;
+        }
+        if context.len() < place {
+            context.resize(place, ContextDoc::default());
+        }
+        // The first one with a number keeps it.
+        if context[place - 1].text.is_empty() {
+            context[place - 1] = ContextDoc { title: source.title, kind: source.kind, text: source.text };
+        }
+    }
+    context.extend(own);
+    context
+}
+
+/// Answers a question about a chat (or a doc, a task...). `about` names it.
+///
+/// With `sources` (what search found for the question) the AI answers from
+/// those texts and names each one it used by its number, like `[2]`.
+/// Without them nothing changes: it answers from the lines and the text.
 pub async fn ai_ask(
     settings: AiSettings,
     question: String,
@@ -165,6 +208,7 @@ pub async fn ai_ask(
     context_lines: Vec<Line>,
     context_text: Option<String>,
     past: Vec<Turn>,
+    sources: Vec<AskSource>,
     sink: StreamSink<String>,
 ) -> Res<()> {
     let c = client(settings)?;
@@ -175,7 +219,8 @@ pub async fn ai_ask(
         }
         text.push_str(&extra);
     }
-    let context = if text.trim().is_empty() { vec![] } else { vec![ContextDoc { title: about, kind, text }] };
+    let own = if text.trim().is_empty() { None } else { Some(ContextDoc { title: about, kind, text }) };
+    let context = if sources.is_empty() { own.into_iter().collect() } else { context_with_sources(sources, own) };
     pump_text(c.answer_about(&question, context, history(past)), sink);
     Ok(())
 }
@@ -237,4 +282,84 @@ pub async fn voice_hear(settings: VoiceSettings, audio_path: String, language: O
 /// Reads text out into an audio file at `out_path`. Returns the path.
 pub async fn voice_speak(settings: VoiceSettings, text: String, out_path: String) -> Res<String> {
     Ok(voice(settings)?.text_to_speech(&text, &out_path).await?.path)
+}
+
+// ---------------------------------------------------------------- live captions
+
+/// What live listening gives back: the line so far, or the finished line.
+pub struct LiveHeard {
+    pub text: String,
+    pub done: bool,
+}
+
+/// Listens to one person as they talk. Drop it, or call `close`, to stop.
+#[frb(opaque)]
+pub struct LiveEars {
+    session: wren_ai::SttRealtime,
+}
+
+impl LiveEars {
+    /// Opens the connection. The sound is 16 kHz, one channel, 16 bit.
+    pub async fn open(settings: VoiceSettings) -> Res<LiveEars> {
+        let session = voice(settings)?.stt_realtime(wren_ai::SttRealtimeOptions::default()).await?;
+        Ok(LiveEars { session })
+    }
+
+    pub async fn hear(&self, pcm: Vec<u8>) -> Res<()> {
+        Ok(self.session.send_audio(pcm).await?)
+    }
+
+    /// The words, as they come. Can be taken once. Ends when the connection
+    /// closes; a problem that ends it comes as an error with a plain message.
+    pub async fn words(&self, sink: StreamSink<LiveHeard>) -> Res<()> {
+        let mut events = self.session.events();
+        while let Some(event) = events.next().await {
+            let sent = match event {
+                Ok(wren_ai::SttRealtimeEvent::Partial { text }) => sink.add(LiveHeard { text, done: false }),
+                Ok(wren_ai::SttRealtimeEvent::Final { text }) => sink.add(LiveHeard { text, done: true }),
+                Ok(_) => Ok(()),
+                Err(e) => sink.add_error(anyhow!(e.to_string())),
+            };
+            if sent.is_err() {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    #[frb(sync)]
+    pub fn close(&self) {
+        self.session.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn source(number: u32, text: &str) -> AskSource {
+        AskSource { number, title: format!("title {number}"), kind: "chat".into(), text: text.into() }
+    }
+
+    #[test]
+    fn the_number_the_ai_names_is_the_number_of_the_source() {
+        // In order, out of order, with a gap, with a number used twice.
+        let context = context_with_sources(vec![source(2, "two"), source(1, "one"), source(4, "four"), source(2, "again")], None);
+        let texts: Vec<&str> = context.iter().map(|d| d.text.as_str()).collect();
+        assert_eq!(texts, ["one", "two", "", "four"]);
+        // What the AI crate does with it: the place in the list is the number.
+        let trimmed = wren_ai::trim_context(context, wren_ai::ContextBudget::default());
+        let numbered: Vec<(u32, &str)> = trimmed.iter().map(|d| (d.number, d.text.as_str())).collect();
+        assert_eq!(numbered, [(1, "one"), (2, "two"), (4, "four")]);
+    }
+
+    #[test]
+    fn the_open_chat_comes_after_the_sources_and_bad_numbers_are_left_out() {
+        let own = ContextDoc { title: "#general".into(), kind: "chat".into(), text: "hello".into() };
+        let context = context_with_sources(vec![source(0, "zero"), source(1, "one"), source(9_999, "far")], Some(own.clone()));
+        assert_eq!(context.len(), 2);
+        assert_eq!(context[0].text, "one");
+        assert_eq!(context[1], own);
+        assert!(context_with_sources(vec![], None).is_empty());
+    }
 }

@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 
 import '../../theme/tokens.dart';
 import '../../widgets/icons.dart';
@@ -138,7 +137,7 @@ class _TimeGridState extends State<TimeGrid> {
 
   Widget _entered(String key, String eventId, Widget child) {
     final how = _enter.putIfAbsent(key, () => eventId == widget.freshId ? -1 : (_settled ? 0 : 2 + math.min(_count++, 14)));
-    return how < 0 ? child.pop(origin: Alignment.topCenter) : child.rise(how);
+    return how < 0 ? child.pop(origin: Alignment.topCenter) : child;
   }
 
   @override
@@ -382,9 +381,7 @@ class _TimeGridState extends State<TimeGrid> {
                                   width: 9,
                                   height: 9,
                                   child: IgnorePointer(
-                                    child: DecoratedBox(decoration: BoxDecoration(color: red, shape: BoxShape.circle))
-                                        .animate(onPlay: (c) => c.repeat(reverse: true))
-                                        .scaleXY(begin: 1, end: 1.45, duration: const Duration(milliseconds: 900), curve: Curves.easeInOut),
+                                    child: DecoratedBox(decoration: BoxDecoration(color: red, shape: BoxShape.circle)),
                                   ),
                                 ),
                               ],

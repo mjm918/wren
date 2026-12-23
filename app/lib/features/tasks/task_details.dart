@@ -259,7 +259,7 @@ class _TaskDetailsState extends ConsumerState<TaskDetails> {
                                 ),
                               ],
                             ),
-                          ).rise()
+                          )
                         : Hinted(
                             hint: ask == null ? 'AI is not set up yet' : null,
                             child: SoftButton(label: 'Break it down with AI', icon: WIcons.sparkle, onTap: ask == null ? null : () => _breakDown(ask)),

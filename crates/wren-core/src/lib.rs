@@ -40,6 +40,7 @@ mod core;
 mod error;
 mod media;
 mod rooms;
+mod search;
 mod secret_store;
 mod signals;
 mod timeline;
@@ -79,7 +80,12 @@ pub type WrenStream<T> = Pin<Box<dyn Stream<Item = T> + Send + 'static>>;
 pub use crate::{
     core::WrenCore,
     error::{Result, WrenError},
+    search::{
+        DocFeed, DocStamp, SearchHit, SearchQuery, SearchResults, SearchSetup, SearchSnippetPart,
+        SearchSource, SearchStatus, SmartStatus, SmartStep,
+    },
     secret_store::{FileSecretStore, SecretStore, StoredSession},
+    timeline::{LOAD_UNTIL_EVENTS, LOAD_UNTIL_TIME},
     types::*,
 };
 

@@ -11,11 +11,16 @@ import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
 import '../ai/ai_chat.dart';
 import '../ai/ai_service.dart';
+import '../ai/answer_blocks.dart';
+import '../search/ask_everything.dart';
+import '../search/open_found.dart';
+import '../search/search_index.dart';
 import 'bubbles.dart';
 
 export '../ai/ai_chat.dart' show voiceModeProvider;
 
-/// The floating Ask AI panel on the right. It talks about the open chat.
+/// The floating Ask AI panel on the right. It talks about the open chat, or
+/// (with search) about everything the person can read.
 class AiPanel extends ConsumerStatefulWidget {
   const AiPanel({super.key, required this.onClose, this.chatId, this.floating = false});
 
@@ -36,7 +41,21 @@ class _AiPanelState extends ConsumerState<AiPanel> {
   bool _listening = false;
   String? _voiceError;
 
+  /// The id of the source of an answer that is being opened.
+  String? _opening;
+
+  /// The name of this panel's talk about everything.
+  static const _place = 'panel';
+
   String get _chatId => widget.chatId ?? '';
+
+  /// True when the panel answers from everything, not from the open chat.
+  /// That needs AI and search, both set up and on.
+  bool get _everything =>
+      ref.read(aiEverythingProvider) &&
+      ref.read(aiServiceProvider) != null &&
+      ref.read(searchIndexProvider) != null &&
+      (ref.read(indexStatusProvider).value?.on ?? true);
 
   @override
   void dispose() {
@@ -50,8 +69,23 @@ class _AiPanelState extends ConsumerState<AiPanel> {
     final q = (text ?? _input.text).trim();
     if (q.isEmpty) return;
     _input.clear();
-    ref.read(aiChatProvider(_chatId).notifier).ask(q);
+    if (_everything) {
+      ref.read(askEverythingProvider(_place).notifier).ask(q);
+    } else {
+      ref.read(aiChatProvider(_chatId).notifier).ask(q);
+    }
     _focus.requestFocus();
+  }
+
+  void _stop() => _everything ? ref.read(askEverythingProvider(_place).notifier).stop() : ref.read(aiChatProvider(_chatId).notifier).stop();
+
+  void _startOver() => _everything ? ref.read(askEverythingProvider(_place).notifier).clear() : ref.read(aiChatProvider(_chatId).notifier).clear();
+
+  Future<void> _open(Found found) async {
+    if (_opening != null) return;
+    setState(() => _opening = found.id);
+    await openFound(context, found);
+    if (mounted) setState(() => _opening = null);
   }
 
   Future<void> _talk() async {
@@ -88,13 +122,17 @@ class _AiPanelState extends ConsumerState<AiPanel> {
     final hasVoice = speaker != null;
     final voice = ref.watch(voiceModeProvider) && hasVoice;
     final chat = (ref.watch(chatsProvider).value ?? const <Chat>[]).where((c) => c.id == _chatId).firstOrNull;
-    final talk = ref.watch(aiChatProvider(_chatId));
+    // "Everything" needs AI and search. Without one of them the panel is as
+    // it was: it talks about the open chat.
+    final canEverything = ai != null && ref.watch(searchIndexProvider) != null && (ref.watch(indexStatusProvider).value?.on ?? true);
+    final everything = canEverything && ref.watch(aiEverythingProvider);
+    final talk = everything ? ref.watch(askEverythingProvider(_place)) : ref.watch(aiChatProvider(_chatId));
 
-    ref.listen(aiChatProvider(_chatId), (_, _) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
-      });
-    });
+    void toEnd() => WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        });
+    ref.listen(aiChatProvider(_chatId), (_, _) => toEnd());
+    ref.listen(askEverythingProvider(_place), (_, _) => toEnd());
 
     return GlassPanel(
       solid: widget.floating,
@@ -130,17 +168,28 @@ class _AiPanelState extends ConsumerState<AiPanel> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (chat != null)
+                  if (canEverything) ...[
+                    Segmented(
+                      items: const ['This chat', 'Everything'],
+                      index: everything ? 1 : 0,
+                      onChanged: (i) => ref.set(aiEverythingProvider, i == 1),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  if (chat != null || everything)
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text('Looking at', style: t.caption),
-                        TokenChip(label: chat.name, icon: chat.kind == ChatKind.channel ? WIcons.hash : WIcons.user),
+                        if (everything)
+                          const TokenChip(label: 'Chats and docs', icon: WIcons.search)
+                        else
+                          TokenChip(label: chat!.name, icon: chat.kind == ChatKind.channel ? WIcons.hash : WIcons.user),
                         if (talk.turns.isNotEmpty)
                           Pressable(
-                            onTap: ref.read(aiChatProvider(_chatId).notifier).clear,
+                            onTap: _startOver,
                             radius: 6,
                             label: 'Start over',
                             builder: (context, s) => Padding(
@@ -155,7 +204,7 @@ class _AiPanelState extends ConsumerState<AiPanel> {
                     child: ai == null
                         ? const _NotSetUp()
                         : talk.turns.isEmpty
-                            ? _Ideas(onPick: _ask)
+                            ? _Ideas(onPick: _ask, everything: everything)
                             : ListView(
                                 controller: _scroll,
                                 padding: EdgeInsets.zero,
@@ -168,7 +217,9 @@ class _AiPanelState extends ConsumerState<AiPanel> {
                                               alignment: Alignment.centerRight,
                                               child: Bubble(mine: true, child: Text(turn.text)).pop(origin: Alignment.bottomRight),
                                             )
-                                          : _Answer(turn: turn, last: i == talk.turns.length - 1, sources: [if (chat != null) chat.name]),
+                                          : everything
+                                              ? EverythingAnswer(turn: turn, opening: _opening, onOpen: _open)
+                                              : _Answer(turn: turn, last: i == talk.turns.length - 1, sources: [if (chat != null) chat.name]),
                                     ),
                                   if (talk.error != null) Text(talk.error!, style: t.caption.copyWith(color: t.bad)),
                                 ],
@@ -206,7 +257,7 @@ class _AiPanelState extends ConsumerState<AiPanel> {
                   WField(
                     controller: _input,
                     focusNode: _focus,
-                    hint: _listening ? 'Listening…' : (chat == null ? 'Ask anything' : 'Ask about this chat'),
+                    hint: _listening ? 'Listening…' : (everything ? 'Ask about everything' : (chat == null ? 'Ask anything' : 'Ask about this chat')),
                     onSubmitted: (_) => _ask(),
                     trailing: [
                       if (voice && mic != null) ...[
@@ -223,7 +274,7 @@ class _AiPanelState extends ConsumerState<AiPanel> {
                         const SizedBox(width: 8),
                       ],
                       Pressable(
-                        onTap: talk.busy ? ref.read(aiChatProvider(_chatId).notifier).stop : _ask,
+                        onTap: talk.busy ? _stop : _ask,
                         radius: 8,
                         pressScale: .9,
                         label: talk.busy ? 'Stop' : 'Ask',
@@ -245,9 +296,12 @@ class _AiPanelState extends ConsumerState<AiPanel> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    ai == null || ai.local
-                        ? 'AI only sees what you pick. With a model on this $deviceWord, nothing leaves it.'
-                        : 'AI only sees what you pick. It goes to ${ai.modelName} with your own key.',
+                    switch ((everything, ai == null || ai.local)) {
+                      (false, true) => 'AI only sees what you pick. With a model on this $deviceWord, nothing leaves it.',
+                      (false, false) => 'AI only sees what you pick. It goes to ${ai?.modelName} with your own key.',
+                      (true, true) => 'AI reads the messages and docs that fit your question. Nothing leaves this $deviceWord.',
+                      (true, false) => 'The messages and docs that fit your question go to ${ai?.modelName} with your own key.',
+                    },
                     style: t.caption.copyWith(height: 1.4),
                   ),
                 ],
@@ -278,23 +332,27 @@ class _NotSetUp extends ConsumerWidget {
             Text('AI is not set up yet', style: t.bodyStrong),
             const SizedBox(height: 4),
             Text(
-              'Use a model on this $deviceWord, or any OpenAI-style service with your own key.',
+              'Use a model on this $deviceWord, or pick an AI service. One key works for the whole team.',
               style: t.body.copyWith(color: t.t2, height: 1.4),
             ),
             const SizedBox(height: 12),
             WButton(label: 'Set up AI', primary: true, onTap: () => ref.set(settingsOpenProvider, true)),
           ],
         ),
-      ).rise(),
+      ),
     );
   }
 }
 
 class _Ideas extends StatelessWidget {
-  const _Ideas({required this.onPick});
+  const _Ideas({required this.onPick, this.everything = false});
   final ValueChanged<String> onPick;
 
+  /// True when the AI answers from everything, not from the open chat.
+  final bool everything;
+
   static const _ideas = ['What did I miss?', 'What is still open?', 'Write a reply for me'];
+  static const _everythingIdeas = ['What did we decide this week?', 'What do I still have to do?', 'Where is the latest plan?'];
 
   @override
   Widget build(BuildContext context) {
@@ -307,10 +365,10 @@ class _Ideas extends StatelessWidget {
         children: [
           Text('Try asking', style: t.caption),
           const SizedBox(height: 8),
-          for (final (i, idea) in _ideas.indexed)
+          for (final idea in everything ? _everythingIdeas : _ideas)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
-              child: WButton(label: idea, outlined: true, radius: 9, fontWeight: FontWeight.w400, onTap: () => onPick(idea)).rise(4 + i * 3),
+              child: WButton(label: idea, outlined: !everything, radius: 9, fontWeight: FontWeight.w400, onTap: () => onPick(idea)),
             ),
         ],
       ),
@@ -349,7 +407,6 @@ class _AnswerState extends ConsumerState<_Answer> {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.wt;
     final turn = widget.turn;
     if (turn.text.isEmpty) return const Align(alignment: Alignment.centerLeft, child: ShimmerText('Thinking…'));
 
@@ -362,31 +419,7 @@ class _AnswerState extends ConsumerState<_Answer> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (i, b) in blocks.indexed)
-          Padding(
-            padding: EdgeInsets.only(top: i == 0 ? 0 : 10),
-            child: switch (b) {
-              AnswerText(:final text) => Text.rich(
-                  TextSpan(
-                    style: t.body.copyWith(height: 1.4),
-                    children: [
-                      TextSpan(text: text),
-                      if (live && i == blocks.length - 1) const WidgetSpan(alignment: PlaceholderAlignment.middle, child: BlinkCaret()),
-                    ],
-                  ),
-                ),
-              AnswerPoints(points: final ps) => WCard(
-                  child: Column(
-                    children: [
-                      for (final (n, p) in ps.indexed) ...[
-                        if (n > 0) const Hairline(indent: 30),
-                        _Point(n: n + 1, text: p.text, source: p.source, caret: live && i == blocks.length - 1 && n == ps.length - 1),
-                      ],
-                    ],
-                  ),
-                ),
-            },
-          ),
+        AnswerBlocks(blocks: blocks, live: live),
         if (turn.done && widget.last && (canTask || speaker != null)) ...[
           const SizedBox(height: 12),
           Wrap(
@@ -399,44 +432,9 @@ class _AnswerState extends ConsumerState<_Answer> {
                     : WButton(label: points.length == 1 ? 'Make 1 task' : 'Make ${points.length} tasks', onTap: () => _makeTasks(points)),
               if (speaker != null) WButton(label: 'Read aloud', icon: WIcons.speaker, onTap: () => speaker.say(spokenText(turn.text))),
             ],
-          ).rise(3),
-        ],
-      ],
-    );
-  }
-}
-
-class _Point extends StatelessWidget {
-  const _Point({required this.n, required this.text, this.source, this.caret = false});
-  final int n;
-  final String text;
-  final String? source;
-  final bool caret;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.wt;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(padding: const EdgeInsets.only(top: 2), child: Text('$n', style: t.captionStrong)),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                style: t.body,
-                children: [
-                  TextSpan(text: source == null ? text : '$text '),
-                  if (source != null) TextSpan(text: source, style: TextStyle(color: t.accentText)),
-                  if (caret) const WidgetSpan(alignment: PlaceholderAlignment.middle, child: BlinkCaret()),
-                ],
-              ),
-            ),
           ),
         ],
-      ),
+      ],
     );
   }
 }

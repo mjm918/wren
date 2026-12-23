@@ -22,6 +22,7 @@ class MainFlutterWindow: NSWindow {
     self.setFrameAutosaveName("WrenMainWindow")
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    RecordingChannel.register(flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
   }

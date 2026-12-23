@@ -4,6 +4,7 @@ import 'package:wren/features/ai/ai_chat.dart';
 import 'package:wren/features/ai/ai_service.dart';
 import 'package:wren/features/ai/ai_setup.dart';
 import 'package:wren/state/app_state.dart';
+import 'package:wren/features/search/search_index.dart';
 
 class QuietSpeaker implements Speaker {
   final said = <String>[];
@@ -19,9 +20,9 @@ class CountingAi extends DemoAiService {
   int asks = 0, catchUps = 0, replies = 0;
 
   @override
-  Stream<String> ask(String question, {String about = '', List<ChatLine> lines = const [], List<AiTurn> history = const []}) {
+  Stream<String> ask(String question, {String about = '', List<ChatLine> lines = const [], List<AiTurn> history = const [], List<AiSource> sources = const []}) {
     asks++;
-    return super.ask(question, about: about, lines: lines, history: history);
+    return super.ask(question, about: about, lines: lines, history: history, sources: sources);
   }
 
   @override
@@ -65,4 +66,7 @@ class FakeProbe implements AiProbe {
   Future<void> checkVoiceKey(String key) async {
     if (key != 'good-voice') throw const AiSetupProblem('ElevenLabs said the key is wrong.');
   }
+
+  @override
+  Future<void> tryModel(String baseUrl, String? key, String model) async {}
 }

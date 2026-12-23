@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -12,9 +14,14 @@ import '../../widgets/controls.dart';
 import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/surfaces.dart';
+import '../calendar/kit/popover.dart';
+import '../contacts/kit.dart' show confirmWSheet;
 import 'call_models.dart';
 import 'call_stage.dart';
+import 'meeting_plans.dart';
 import 'meetings_state.dart';
+import 'recording/recording_row.dart';
+import 'schedule_sheet.dart';
 
 /// What the pre-join sheet is about to join.
 @immutable
@@ -101,10 +108,14 @@ class _MeetingsHomeState extends ConsumerState<MeetingsHome> {
     final now = ref.watch(clockProvider)();
     final all = ref.watch(meetingsProvider).value ?? const <Meeting>[];
     final endedNote = ref.watch(callEndedNoteProvider);
+    // Kept ready, so the plan sheet has the calendars the moment it opens.
+    ref.listen(meetingCalendarsProvider, (_, _) {});
 
+    // A planned meeting whose day went by without anybody joining stays in
+    // sight here, so it can still be joined, moved or cancelled.
     final today = [
       for (final m in all)
-        if (!m.ended && _day(m.start) == _day(now)) m,
+        if (!m.ended && !_day(m.start).isAfter(_day(now))) m,
     ]..sort((a, b) => a.start.compareTo(b.start));
     final later = [
       for (final m in all)
@@ -115,7 +126,6 @@ class _MeetingsHomeState extends ConsumerState<MeetingsHome> {
         if (m.ended) m,
     ]..sort((a, b) => b.start.compareTo(a.start));
 
-    var step = 0;
     return Stack(
       children: [
         Column(
@@ -157,6 +167,7 @@ class _MeetingsHomeState extends ConsumerState<MeetingsHome> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        const RecordingSaveNote(),
                         if (endedNote != null) ...[_EndedNote(text: endedNote, onClose: () => ref.set(callEndedNoteProvider, null)), const SizedBox(height: 14)],
                         IntrinsicHeight(
                           child: Row(
@@ -168,6 +179,15 @@ class _MeetingsHomeState extends ConsumerState<MeetingsHome> {
                                   title: 'New meeting',
                                   text: 'Starts right away. Others join with the code.',
                                   child: WButton(label: 'Start a meeting', icon: WIcons.video, primary: true, height: 30, expand: true, onTap: _startNew),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: _ActionCard(
+                                  icon: WIcons.calendar,
+                                  title: 'Schedule a meeting',
+                                  text: 'For a later day. It goes into your calendar.',
+                                  child: WButton(label: 'Pick a time', icon: WIcons.calendar, height: 30, expand: true, onTap: () => showScheduleSheet(context)),
                                 ),
                               ),
                               const SizedBox(width: 12),
@@ -200,19 +220,19 @@ class _MeetingsHomeState extends ConsumerState<MeetingsHome> {
                               ),
                             ],
                           ),
-                        ).rise(step++),
-                        if (today.isNotEmpty) ...[_SectionTitle('Today').rise(step++), _MeetingList(meetings: today, now: now, onJoin: _open).rise(step++)],
-                        if (later.isNotEmpty) ...[_SectionTitle('Coming up').rise(step++), _MeetingList(meetings: later, now: now, onJoin: _open).rise(step++)],
-                        if (recent.isNotEmpty) ...[_SectionTitle('Recent').rise(step++), _MeetingList(meetings: recent, now: now, onJoin: _again).rise(step++)],
+                        ),
+                        if (today.isNotEmpty) ...[_SectionTitle('Today'), _MeetingList(meetings: today, now: now, onJoin: _open)],
+                        if (later.isNotEmpty) ...[_SectionTitle('Coming up'), _MeetingList(meetings: later, now: now, onJoin: _open)],
+                        if (recent.isNotEmpty) ...[_SectionTitle('Recent'), _MeetingList(meetings: recent, now: now, onJoin: _again)],
                         if (today.isEmpty && later.isEmpty && recent.isEmpty)
                           Padding(
                             padding: const EdgeInsets.only(top: 40),
                             child: Text(
-                              'Nothing planned. Start a meeting when you need one.',
+                              'Nothing planned. Start a meeting now, or schedule one for later.',
                               textAlign: TextAlign.center,
                               style: t.body.copyWith(color: t.t2),
                             ),
-                          ).rise(step++),
+                          ),
                       ],
                     ),
                   ),
@@ -261,7 +281,7 @@ class _EndedNote extends StatelessWidget {
           WIconButton(icon: WIcons.x, label: 'Hide this', onTap: onClose),
         ],
       ),
-    ).rise();
+    );
   }
 }
 
@@ -321,25 +341,120 @@ class _MeetingList extends StatelessWidget {
   Widget build(BuildContext context) => WCard(
     child: Column(
       children: [
-        for (var i = 0; i < meetings.length; i++) ...[if (i > 0) const Hairline(indent: 14), _MeetingRow(meeting: meetings[i], now: now, onJoin: () => onJoin(meetings[i]))],
+        for (var i = 0; i < meetings.length; i++) ...[
+          if (i > 0) const Hairline(indent: 14),
+          _MeetingRow(key: ValueKey(meetings[i].id), meeting: meetings[i], now: now, onJoin: () => onJoin(meetings[i])),
+          RecordingRows(meeting: meetings[i]),
+        ],
       ],
     ),
   );
 }
 
-class _MeetingRow extends StatelessWidget {
-  const _MeetingRow({required this.meeting, required this.now, required this.onJoin});
+class _MeetingRow extends ConsumerStatefulWidget {
+  const _MeetingRow({super.key, required this.meeting, required this.now, required this.onJoin});
   final Meeting meeting;
   final DateTime now;
   final VoidCallback onJoin;
 
   @override
+  ConsumerState<_MeetingRow> createState() => _MeetingRowState();
+}
+
+class _MeetingRowState extends ConsumerState<_MeetingRow> {
+  /// Said under the name for a moment, in place of the people. The row keeps
+  /// its size.
+  String? _note;
+  bool _problem = false, _busy = false;
+  Timer? _back;
+
+  @override
+  void dispose() {
+    _back?.cancel();
+    super.dispose();
+  }
+
+  void _say(String text, {bool problem = false, bool stays = false}) {
+    _back?.cancel();
+    setState(() {
+      _note = text;
+      _problem = problem;
+    });
+    if (!stays) _back = Timer(Duration(seconds: problem ? 4 : 2), () => setState(() => _note = null));
+  }
+
+  Future<void> _menu(BuildContext anchor) async {
+    final m = widget.meeting;
+    final pick = await showPopMenu<String>(
+      anchor,
+      alignRight: true,
+      width: 196,
+      items: [
+        const PopItem(label: 'Copy invitation', value: 'copy', icon: WIcons.copy),
+        // A meeting that people are in keeps its time and cannot be cancelled.
+        if (m.planned) ...[
+          const PopItem(label: 'Change time', value: 'change', icon: WIcons.clock),
+          const PopDivider(),
+          const PopItem(label: 'Cancel meeting', value: 'cancel', icon: WIcons.trash, danger: true),
+        ],
+      ],
+    );
+    if (!mounted) return;
+    switch (pick) {
+      case 'copy':
+        await _copy();
+      case 'change':
+        await showScheduleSheet(context, change: widget.meeting);
+      case 'cancel':
+        await _cancel();
+    }
+  }
+
+  Future<void> _copy() async {
+    if (_busy) return;
+    _busy = true;
+    // The first time, the guest link is made on the way. That can take a moment.
+    _say('Getting the invitation ready…', stays: true);
+    try {
+      final text = await ref.read(meetingPlansProvider).invitation(widget.meeting);
+      await Clipboard.setData(ClipboardData(text: text));
+      if (mounted) _say('Invitation copied');
+    } on Object {
+      if (mounted) _say('The invitation was not copied. Try again.', problem: true);
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<void> _cancel() async {
+    final m = widget.meeting;
+    final plans = ref.read(meetingPlansProvider);
+    final hasCalendar = ref.read(meetingCalendarProvider) != null;
+    final yes = await confirmWSheet(
+      context,
+      title: 'Cancel “${m.title}”?',
+      note: 'The invitation you sent stops working.${hasCalendar ? ' The calendar entry goes too.' : ''}',
+      confirmLabel: 'Cancel meeting',
+      cancelLabel: 'Keep it',
+      danger: true,
+    );
+    if (!yes) return;
+    try {
+      await plans.cancel(m);
+    } on Object {
+      if (mounted) _say('The meeting was not cancelled. Try again.', problem: true);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final t = context.wt;
-    final m = meeting;
+    final m = widget.meeting;
+    final now = widget.now;
     final isToday = _day(m.start) == _day(now);
     final clock = DateFormat('HH:mm').format(m.start);
     final (top, under) = m.ended ? (_dayWord(m.start, now), _length(m.length)) : (isToday ? (clock, _length(m.length)) : (_dayWord(m.start, now), clock));
+    final who = m.planned && m.people.isEmpty ? 'Planned by you' : _names(m.people);
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
       child: Row(
@@ -365,13 +480,20 @@ class _MeetingRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(m.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyStrong),
-                Text(_names(m.people), maxLines: 1, overflow: TextOverflow.ellipsis, style: t.small),
+                Text(_note ?? who, maxLines: 1, overflow: TextOverflow.ellipsis, style: _note != null && _problem ? t.small.copyWith(color: t.bad) : t.small),
               ],
             ),
           ),
           if (m.live) ...[const SizedBox(width: 10), const PulseDot(), const SizedBox(width: 6), Text('Live', style: t.captionStrong.copyWith(color: t.ok))],
           const SizedBox(width: 12),
-          WButton(label: m.ended ? 'Call again' : 'Join', primary: m.live, height: 28, onTap: onJoin),
+          WButton(label: m.ended ? 'Call again' : 'Join', primary: m.live, height: 28, onTap: widget.onJoin),
+          // What else can be done with a meeting that is not over.
+          if (!m.ended) ...[
+            const SizedBox(width: 4),
+            Builder(
+              builder: (anchor) => WIconButton(icon: WIcons.ellipsis, label: 'More for ${m.title}', onTap: () => _menu(anchor)),
+            ),
+          ],
         ],
       ),
     );
@@ -449,7 +571,15 @@ class _PrejoinState extends ConsumerState<_Prejoin> {
     final t = context.wt;
     final me = ref.watch(chatRepositoryProvider).me.name;
     final m = widget.ask.meeting;
-    final who = m == null ? 'A new meeting. You will be the first one in.' : (m.live ? '${_names(m.people)} ${m.people.length == 1 ? 'is' : 'are'} in the call.' : 'With ${_names(m.people)}.');
+    final String who;
+    if (m == null) {
+      who = 'A new meeting. You will be the first one in.';
+    } else if (m.people.isEmpty) {
+      // A meeting this person made or planned: nobody else is named.
+      who = m.live ? 'The call is on.' : 'Planned for ${DateFormat('EEEE, d MMMM').format(m.start)}, ${DateFormat('HH:mm').format(m.start)}.';
+    } else {
+      who = m.live ? '${_names(m.people)} ${m.people.length == 1 ? 'is' : 'are'} in the call.' : 'With ${_names(m.people)}.';
+    }
 
     return Focus(
       focusNode: _focus,
@@ -467,7 +597,7 @@ class _PrejoinState extends ConsumerState<_Prejoin> {
               behavior: HitTestBehavior.opaque,
               onTap: _close,
               child: ColoredBox(color: t.scrim),
-            ).animate().fadeIn(duration: const Duration(milliseconds: 180)),
+            ).animate().fadeIn(duration: const Duration(milliseconds: 90)),
           ),
           Center(
             child: SingleChildScrollView(
@@ -555,9 +685,9 @@ class _PrejoinState extends ConsumerState<_Prejoin> {
                         ),
                       )
                       .animate()
-                      .fadeIn(duration: const Duration(milliseconds: 160))
-                      .scaleXY(begin: .94, end: 1, duration: const Duration(milliseconds: 320), curve: WMotion.spring)
-                      .moveY(begin: -6, end: 0, duration: const Duration(milliseconds: 320), curve: WMotion.easeOut),
+                      .fadeIn(duration: const Duration(milliseconds: 90))
+                      .scaleXY(begin: .94, end: 1, duration: WMotion.open, curve: WMotion.spring)
+                      .moveY(begin: -6, end: 0, duration: WMotion.open, curve: WMotion.easeOut),
             ),
           ),
         ],

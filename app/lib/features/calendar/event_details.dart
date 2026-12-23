@@ -9,6 +9,7 @@ import '../../widgets/icons.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
+import '../contacts/kit.dart' show confirmWSheet;
 import 'calendar_logic.dart';
 import 'calendar_look.dart';
 import 'calendar_state.dart';
@@ -92,8 +93,15 @@ class _EventDetailsState extends ConsumerState<EventDetails> {
         ref.set(selectedOccurrenceProvider, null);
         await repo.skipDay(o.event.id, o.day);
       case 'all':
+        final meetingDeleted = o.event.leadsMeeting ? ref.read(calendarMeetingDeletedProvider) : null;
+        // This one also cancels a planned meeting, so it asks first.
+        if (meetingDeleted != null) {
+          final yes = await confirmWSheet(context, title: 'Delete “${o.event.title}”?', note: 'It goes for everyone in it. $meetingGoesToo', confirmLabel: 'Delete', danger: true);
+          if (!yes || !mounted) return;
+        }
         ref.set(selectedOccurrenceProvider, null);
         await repo.deleteEvent(o.event.id);
+        await meetingDeleted?.call(o.event);
     }
   }
 
@@ -140,6 +148,7 @@ class _EventDetailsState extends ConsumerState<EventDetails> {
     final brief = ref.watch(calendarBriefsProvider).value?[e.id];
     final join = ref.watch(calendarJoinCallProvider);
     final message = ref.watch(calendarMessageProvider);
+    final copyInvitation = e.call && e.meeting != null ? ref.watch(calendarCopyInvitationProvider) : null;
     final prepare = ref.watch(calendarPrepareProvider);
     final listen = ref.watch(calendarListenProvider);
     final open = ref.watch(calendarOpenLinkProvider);
@@ -261,6 +270,12 @@ class _EventDetailsState extends ConsumerState<EventDetails> {
                       ),
                     ],
                   ),
+                  // An event that was made by planning a meeting: the message
+                  // to send to the people who should come.
+                  if (copyInvitation != null) ...[
+                    const SizedBox(height: 6),
+                    CopyButton(label: 'Copy invitation', height: 30, expand: true, onCopy: () => copyInvitation(e)),
+                  ],
                   const SizedBox(height: 12),
                   WCard(
                     child: ClipRRect(
@@ -519,7 +534,7 @@ class _BriefCardState extends State<_BriefCard> {
                     ),
                   ),
                 ],
-              ).rise(4 + i * 3),
+              ),
             ),
           const SizedBox(height: 11),
           Row(
@@ -541,6 +556,6 @@ class _BriefCardState extends State<_BriefCard> {
           ),
         ],
       ),
-    ).rise(3);
+    );
   }
 }

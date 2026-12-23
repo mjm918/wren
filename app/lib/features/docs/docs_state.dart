@@ -50,6 +50,19 @@ final docPeopleProvider = Provider<Map<String, Person>>(
 final selectedDocProvider = value<String?>(null);
 final docSearchProvider = value<String>('');
 
+/// A block to show in its doc: the doc scrolls to it and marks it for a
+/// moment. Set by a click on something that was found. The editor that shows
+/// it sets this back to null.
+///
+/// An empty [blockId] means the doc itself, with no part: it shows its top.
+@immutable
+class DocJump {
+  const DocJump(this.docId, this.blockId);
+  final String docId, blockId;
+}
+
+final docJumpProvider = value<DocJump?>(null);
+
 /// Is the comments panel open? Null means: open when the window has room.
 final docCommentsOpenProvider = value<bool?>(null);
 

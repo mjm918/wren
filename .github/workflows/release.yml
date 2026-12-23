@@ -243,8 +243,12 @@ jobs:
       VERSION: ${{ needs.draft.outputs.version }}
       TAG: ${{ needs.draft.outputs.tag }}
       BUILD_NUMBER: ${{ github.run_number }}
-      # Build the crypto library without the NASM assembler.
+      # The chat library's crypto (aws-lc) uses its ready-made assembler
+      # output.
       AWS_LC_SYS_PREBUILT_NASM: "1"
+      # The search index (SQLCipher) builds OpenSSL's crypto from source.
+      # That needs Strawberry Perl, not the Perl that comes with Git.
+      OPENSSL_SRC_PERL: C:/Strawberry/perl/bin/perl.exe
     steps:
       - uses: actions/checkout@v7
 
@@ -260,6 +264,11 @@ jobs:
         with:
           workspaces: app/rust
           key: release-windows
+
+      # With NASM, OpenSSL's AES (the lock on the search index) is several
+      # times faster than its plain C code.
+      - name: Install NASM
+        uses: ilammy/setup-nasm@v1
 
       - name: Install Inno Setup
         shell: pwsh

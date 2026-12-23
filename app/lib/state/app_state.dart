@@ -5,14 +5,13 @@ import '../data/chat_repository.dart';
 import '../data/models.dart';
 import '../widgets/icons.dart';
 
-/// The seven parts of the app, in sidebar order.
+/// The six parts of the app, in sidebar order.
 enum Section {
   messenger('Messenger', WIcons.messageCircle, 1),
   meetings('Meetings', WIcons.video, 2),
   calendar('Calendar', WIcons.calendar, 4),
   docs('Docs', WIcons.fileText, 3),
   contacts('Contacts', WIcons.users, 5),
-  email('Email', WIcons.mail, 5),
   tasks('Tasks', WIcons.circleCheck, 4);
 
   const Section(this.label, this.icon, this.buildStep);
@@ -29,6 +28,41 @@ class Val<T> extends Notifier<T> {
   @override
   T build() => _initial;
   void set(T v) => state = v;
+
+  /// For widgets that come and go: they may not change state while the screen
+  /// is being built.
+  void setLater(T v) => Future.microtask(() {
+    if (ref.mounted) state = v;
+  });
+}
+
+/// Sets [watched] while [child] is on the screen.
+class Watched extends ConsumerStatefulWidget {
+  const Watched({super.key, required this.watched, required this.child});
+  final NotifierProvider<Val<bool>, bool> watched;
+  final Widget child;
+
+  @override
+  ConsumerState<Watched> createState() => _WatchedState();
+}
+
+class _WatchedState extends ConsumerState<Watched> {
+  late final Val<bool> _val = ref.read(widget.watched.notifier);
+
+  @override
+  void initState() {
+    super.initState();
+    _val.setLater(true);
+  }
+
+  @override
+  void dispose() {
+    _val.setLater(false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 NotifierProvider<Val<T>, T> value<T>(T initial) => NotifierProvider<Val<T>, T>(() => Val<T>(initial));
@@ -36,6 +70,17 @@ NotifierProvider<Val<T>, T> value<T>(T initial) => NotifierProvider<Val<T>, T>((
 final themeModeProvider = value<ThemeMode>(ThemeMode.system);
 final sectionProvider = value<Section>(Section.messenger);
 final selectedChatProvider = value<String?>('launch');
+
+/// A message to show in its chat: the chat scrolls to it and marks it for a
+/// moment. Set by a click on something that was found. The chat that shows
+/// it sets this back to null.
+@immutable
+class ChatJump {
+  const ChatJump(this.chatId, this.messageId);
+  final String chatId, messageId;
+}
+
+final chatJumpProvider = value<ChatJump?>(null);
 /// null means the user has not picked yet: open when the window is wide.
 final aiPanelOpenProvider = value<bool?>(null);
 final paletteOpenProvider = value<bool>(false);

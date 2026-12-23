@@ -113,7 +113,76 @@ class DemoCallSession implements CallSession {
   ValueListenable<CallSnapshot> get state => _state;
 
   @override
-  Widget? videoFor(String participantId, {bool screen = false}) => null;
+  Widget? videoFor(String participantId) => null;
+
+  @override
+  Widget? videoOfScreen(String screenId) => null;
+
+  /// Two made-up screens and a window to pick from.
+  static const sources = [
+    ScreenSource(id: '1', name: 'Built-in display', whole: true),
+    ScreenSource(id: '2', name: 'Studio Display', whole: true),
+    ScreenSource(id: '71', name: 'Price sheet', whole: false),
+  ];
+  final _sources = <String, ScreenSource>{};
+
+  @override
+  Future<List<ScreenSource>> screenSources() async => sources;
+
+  @override
+  ScreenSource? sourceOf(String screenId) => _sources[screenId];
+
+  void _screensChanged() {
+    final me = _state.value.me;
+    final mine = _sources.entries.toList();
+    if (_over) return;
+    _state.value = _state.value.copyWith(
+      screens: [
+        for (final s in _state.value.screens)
+          if (!s.mine) s,
+        for (final (i, e) in mine.indexed) SharedScreen(id: e.key, ownerId: me?.id ?? 'me', ownerName: me?.name ?? '', mine: true, whole: e.value.whole, number: mine.length > 1 ? i + 1 : 0),
+      ],
+      participants: List.unmodifiable([for (final p in _state.value.participants) p.isMe ? p.copyWith(screenSharing: mine.isNotEmpty) : p]),
+    );
+  }
+
+  @override
+  Future<void> shareScreens(List<ScreenSource> sources) async {
+    for (final s in sources) {
+      _sources['my/${s.id}'] = s;
+    }
+    _screensChanged();
+  }
+
+  @override
+  Future<void> stopSharing([String? screenId]) async {
+    screenId == null ? _sources.clear() : _sources.remove(screenId);
+    _screensChanged();
+  }
+
+  /// Someone else shows a screen. For tests and pictures.
+  void showScreenOf(CallParticipant who, {String id = 'theirs', bool whole = true, int number = 0}) => _state.value = _state.value.copyWith(
+    screens: [
+      ..._state.value.screens,
+      SharedScreen(id: id, ownerId: who.id, ownerName: who.name, guest: who.guest, whole: whole, number: number),
+    ],
+  );
+
+  /// What I sent to the others, oldest first.
+  final sent = <({String topic, Map<String, dynamic> data, String? to})>[];
+  final _messages = StreamController<CallMessage>.broadcast();
+
+  @override
+  Stream<CallMessage> get messages => _messages.stream;
+
+  @override
+  Future<void> send(String topic, Map<String, dynamic> data, {String? to, bool fast = false}) async => sent.add((topic: topic, data: data, to: to));
+
+  /// Something the others send me. For tests and pictures.
+  void receive(String from, String topic, Map<String, dynamic> data) => _messages.add(CallMessage(topic: topic, from: from, data: data));
+
+  @override
+  FutureOr<void> Function()? hear(String participantId, void Function(Uint8List pcm) onSound) => null;
 
   bool get _over => _state.value.phase == CallPhase.ended;
 
@@ -174,9 +243,6 @@ class DemoCallSession implements CallSession {
 
   @override
   Future<void> setCamera(bool on) async => _me((p) => p.copyWith(cameraOn: on));
-
-  @override
-  Future<void> setScreenShare(bool on) async => _me((p) => p.copyWith(screenSharing: on));
 
   @override
   Future<void> setHandRaised(bool up) async => _me((p) => p.copyWith(handRaised: up));
@@ -284,6 +350,30 @@ class DemoMeetingsRepository implements MeetingsRepository {
   }
 
   @override
+  Future<Meeting> schedule({required String title, required DateTime start, Duration length = const Duration(minutes: 30)}) async {
+    _made++;
+    final id = 'planned-$_made';
+    final m = Meeting(id: id, title: title.trim().isEmpty ? 'Meeting' : title.trim(), roomId: id, code: 'wren-${1000 + _made * 37}', start: start, length: length);
+    _set([..._all, m]);
+    return m;
+  }
+
+  @override
+  Future<Meeting?> change(String meetingId, {String? title, DateTime? start, Duration? length}) async {
+    final had = _all.where((m) => m.id == meetingId && !m.ended).firstOrNull;
+    if (had == null) return null;
+    final name = title?.trim() ?? '';
+    final next = had.copyWith(title: name.isEmpty ? null : name, start: start, length: length);
+    _set([for (final m in _all) m.id == meetingId ? next : m]);
+    return next;
+  }
+
+  @override
+  Future<void> markLive(String meetingId) async {
+    if (_all.any((m) => m.id == meetingId && (!m.live || m.ended))) _set([for (final m in _all) m.id == meetingId ? m.copyWith(live: true, ended: false) : m]);
+  }
+
+  @override
   Future<Meeting?> findByCode(String code) async {
     // A pasted link ends with the code.
     final wanted = code.trim().toLowerCase().split('/').where((p) => p.isNotEmpty).lastOrNull ?? '';
@@ -302,7 +392,17 @@ class DemoMeetingsRepository implements MeetingsRepository {
 
   @override
   Future<void> markEnded(String meetingId, Duration length) async {
-    _set([for (final m in _all) m.id == meetingId ? m.copyWith(live: false, ended: true, length: length.inMinutes < 1 ? const Duration(minutes: 1) : length) : m]);
+    final t = now();
+    _set([
+      for (final m in _all)
+        if (m.id != meetingId)
+          m
+        else if (t.isBefore(m.start))
+          // Everybody left before its time: it is still planned.
+          m.copyWith(live: false, ended: false)
+        else
+          m.copyWith(live: false, ended: true, length: length.inMinutes < 1 ? const Duration(minutes: 1) : length),
+    ]);
   }
 }
 
@@ -316,6 +416,12 @@ class DemoCallAi implements CallAi {
 
   @override
   final String captionsBy;
+  @override
+  bool get hasCaptions => true;
+  @override
+  bool get hasNotes => true;
+  @override
+  Duration notesPause(int lines) => const Duration(milliseconds: 150);
 
   static const _notes = {
     'Here is the pricing page draft.': 'Mei shared the pricing page draft.',

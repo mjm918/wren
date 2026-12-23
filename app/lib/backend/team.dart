@@ -164,6 +164,36 @@ class RecordMeetingsRepository implements MeetingsRepository {
   }
 
   @override
+  Future<Meeting> schedule({required String title, required DateTime start, Duration length = const Duration(minutes: 30)}) async {
+    final code = newMeetingCode(_random);
+    final name = title.trim().isEmpty ? 'Meeting' : title.trim();
+    // The room is made now, so the guest link can be made before the meeting.
+    final roomId = await openRoom(roomAddress(code), name);
+    final data = {'title': name, 'room': roomId, 'code': code, 'start': start.millisecondsSinceEpoch, 'minutes': max(1, length.inMinutes), 'by': store.me, 'live': false, 'ended': false};
+    await store.put(meetingKind, code, data);
+    return _meeting(Record(kind: meetingKind, id: code, data: data, updatedAt: now().millisecondsSinceEpoch));
+  }
+
+  Future<Record?> _record(String meetingId) async => (await store.list(meetingKind)).where((r) => r.id == meetingId).firstOrNull;
+
+  @override
+  Future<Meeting?> change(String meetingId, {String? title, DateTime? start, Duration? length}) async {
+    final r = await _record(meetingId);
+    if (r == null || r.data['ended'] == true) return null;
+    final name = title?.trim() ?? '';
+    final data = {...r.data, if (name.isNotEmpty) 'title': name, if (start != null) 'start': start.millisecondsSinceEpoch, if (length != null) 'minutes': max(1, length.inMinutes)};
+    await store.put(meetingKind, meetingId, data);
+    return _meeting(Record(kind: meetingKind, id: meetingId, data: data, updatedAt: now().millisecondsSinceEpoch));
+  }
+
+  @override
+  Future<void> markLive(String meetingId) async {
+    final r = await _record(meetingId);
+    if (r == null || (r.data['live'] == true && r.data['ended'] != true)) return;
+    await store.put(meetingKind, meetingId, {...r.data, 'live': true, 'ended': false});
+  }
+
+  @override
   Future<Meeting?> findByCode(String code) async {
     final typed = meetingCodeFrom(code);
     if (typed.isEmpty) return null;
@@ -181,14 +211,19 @@ class RecordMeetingsRepository implements MeetingsRepository {
 
   @override
   Future<void> markEnded(String meetingId, Duration length) async {
-    final r = (await store.list(meetingKind)).where((r) => r.id == meetingId).firstOrNull;
+    final r = await _record(meetingId);
     if (r == null) return;
+    if (now().millisecondsSinceEpoch < ((r.data['start'] as num?)?.toInt() ?? 0)) {
+      // Everybody left before its time: it is still planned.
+      await store.put(meetingKind, meetingId, {...r.data, 'live': false, 'ended': false});
+      return;
+    }
     await store.put(meetingKind, meetingId, {...r.data, 'live': false, 'ended': true, 'minutes': max(1, length.inMinutes)});
   }
 
   @override
   Future<void> setGuests(String meetingId, GuestLink link) async {
-    final r = (await store.list(meetingKind)).where((r) => r.id == meetingId).firstOrNull;
+    final r = await _record(meetingId);
     if (r == null) return;
     await store.put(meetingKind, meetingId, {...r.data, 'guest': link.toData()});
   }

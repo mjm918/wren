@@ -329,7 +329,7 @@ class SlashMenuView extends StatelessWidget {
                       builder: (context, s) {
                         final on = i == menu.index;
                         return AnimatedContainer(
-                          duration: const Duration(milliseconds: 100),
+                          duration: WMotion.fast,
                           height: 30,
                           padding: const EdgeInsets.symmetric(horizontal: 9),
                           decoration: BoxDecoration(
@@ -440,7 +440,7 @@ class FormatButton extends StatelessWidget {
         label: label,
         selected: active,
         builder: (context, s) => AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
+          duration: WMotion.fast,
           width: width,
           height: 24,
           alignment: Alignment.center,

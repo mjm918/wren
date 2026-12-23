@@ -45,6 +45,21 @@ enum DeviceTrust {
   trusted,
 }
 
+/// Does this account have a recovery key?
+enum RecoveryKeyState {
+  /// Not known yet (still loading).
+  unknown,
+
+  /// No recovery key was ever made for this account.
+  disabled,
+
+  /// A recovery key exists and this device has all it opens.
+  enabled,
+
+  /// A recovery key exists, but it was not used on this device yet.
+  incomplete,
+}
+
 class CheckSymbol {
   const CheckSymbol(this.symbol, [this.label = '']);
   final String symbol;
@@ -94,6 +109,9 @@ abstract class AuthBackend {
   Future<Account> signInWithBrowser(String address, {String? wayId});
   Future<DeviceTrust> deviceTrust();
 
+  /// Whether the account has a recovery key. What is known now comes first.
+  Stream<RecoveryKeyState> watchRecoveryKey();
+
   /// Turns on backup and returns the new recovery key.
   Future<String> createRecoveryKey();
   Future<void> useRecoveryKey(String key);
@@ -106,11 +124,22 @@ abstract class AuthBackend {
 
 /// Sample backend: no network. Used for screenshots, tests and "look around".
 class DemoAuthBackend implements AuthBackend {
-  DemoAuthBackend({this.trust = DeviceTrust.firstDevice, this.delay = const Duration(milliseconds: 450), this.passwordServer = false});
+  DemoAuthBackend({
+    this.trust = DeviceTrust.firstDevice,
+    this.delay = const Duration(milliseconds: 450),
+    this.passwordServer = false,
+    RecoveryKeyState recoveryKey = RecoveryKeyState.enabled,
+    this.recoveryKeyProblem,
+  }) : _recoveryKey = recoveryKey;
 
   final DeviceTrust trust;
   final Duration delay;
   final bool passwordServer;
+
+  /// If set, making a recovery key fails with this.
+  final AuthProblem? recoveryKeyProblem;
+  RecoveryKeyState _recoveryKey;
+  final _recoveryKeyWatchers = <StreamController<RecoveryKeyState>>{};
   StreamController<DeviceCheckEvent>? _check;
 
   static const demoAccount = Account(userId: '@aina:north.example.com', homeserver: 'https://north.example.com', displayName: 'Aina Rahman', deviceId: 'DEMO');
@@ -155,8 +184,26 @@ class DemoAuthBackend implements AuthBackend {
   Future<DeviceTrust> deviceTrust() async => trust;
 
   @override
+  Stream<RecoveryKeyState> watchRecoveryKey() {
+    late final StreamController<RecoveryKeyState> out;
+    out = StreamController<RecoveryKeyState>(
+      onListen: () {
+        out.add(_recoveryKey);
+        _recoveryKeyWatchers.add(out);
+      },
+      onCancel: () => _recoveryKeyWatchers.remove(out),
+    );
+    return out.stream;
+  }
+
+  @override
   Future<String> createRecoveryKey() async {
     await Future<void>.delayed(delay);
+    if (recoveryKeyProblem != null) throw recoveryKeyProblem!;
+    _recoveryKey = RecoveryKeyState.enabled;
+    for (final w in _recoveryKeyWatchers) {
+      w.add(_recoveryKey);
+    }
     return '4mT8 Kq2x 9bRw Zc5n';
   }
 

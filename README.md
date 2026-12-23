@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="app/macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_256.png" width="128" height="128" alt="The Wren app icon: a round blue wren on a light tile">
+  <img src="app/macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_256.png" width="128" height="128" alt="The Wren app icon: a white bird on a dark grey tile">
 </p>
 
 <h1 align="center">Wren</h1>
 
 <p align="center">
-  <b>Chat, meetings, docs, calendar, tasks and email in one app.</b><br>
+  <b>Chat, meetings, docs, calendar and tasks in one app.</b><br>
   End-to-end encrypted, on a server your team owns. Free and open source.
 </p>
 
@@ -28,16 +28,17 @@
 Most team apps keep your company's conversations on their servers and charge
 you for every person. Wren does neither.
 
-- **One app for the work day.** Messenger, Meetings, Calendar, Docs, Contacts,
-  Email and Tasks live in one window, with one search and one list of people.
+- **One app for the work day.** Messenger, Meetings, Calendar, Docs, Contacts
+  and Tasks live in one window, with one search and one list of people.
 - **Your server, your data.** Your team runs a small server with Docker. It
   only ever holds locked data it can't read. There is no Wren company in the
   middle.
 - **Encrypted end to end.** Chats, calls, files, docs, tasks and calendars are
   locked on your device before they leave it.
 - **AI that waits to be asked.** Run a model on your own computer so nothing
-  leaves it, or connect any OpenAI-style service. AI only reads what you point
-  it at.
+  leaves it, or pick a service such as OpenAI, Claude or Gemini and paste a key.
+  One person adds the key and the whole team can use it. AI only reads what you
+  point it at.
 - **Free for good.** MIT licence. No seats, no plans, no limits.
 
 ## A quick tour
@@ -54,12 +55,27 @@ finds the action items, and one click puts them in Tasks. People without Wren
 can join from a browser with a guest link, once someone in the meeting lets them
 in.
 
+- **Work on it together.** Chat, write a doc or draw a mind map without leaving
+  the call.
+- **Plan ahead.** Pick a day and a time, and the meeting goes into your
+  calendar by itself. The invitation you copy says when it is, in which time
+  zone, and how to join.
+- **Share more than one screen.** Several people can show theirs at the same
+  time, and you can make any one of them large. A teammate can ask to control
+  your screen, and you say yes first.
+- **Record.** The Mac of the person who presses Record makes the video, locks it
+  and saves it on your team's server. The server can't watch it. Everybody in
+  the meeting sees that it is being recorded.
+- **Keep working.** Open Messenger or Tasks and the meeting stays with you in a
+  small window you can move, resize or hide.
+
 <p align="center"><img src="docs/screenshots/meetings.png" width="900" alt="A Wren video call with four people, live captions at the bottom and AI notes with action items on the right"></p>
 
 ### Docs
 
 Write together in real time and see where everyone's cursor is. Leave
-comments, ask AI to shorten or fix a paragraph, or listen to the doc.
+comments, ask AI to shorten or fix a paragraph, or listen to the doc. Mind maps
+live here too: topics, notes, shapes, arrows and a pen on an endless page.
 
 <p align="center"><img src="docs/screenshots/docs.png" width="900" alt="A Wren doc with Mei's and Ravi's cursors in the text, a comment thread on the right and the AI writing menu open"></p>
 
@@ -70,18 +86,21 @@ meetings and asks before it adds them.
 
 <p align="center"><img src="docs/screenshots/tasks.png" width="900" alt="A Wren task board in dark mode with Today, This week and Later columns, and two suggested tasks found in chats and meetings"></p>
 
-### Email
-
-Your own mailbox (IMAP and SMTP) in the same app. A short summary and a reply
-draft when you want them. Mail to people outside your team is normal email,
-and Wren tells you so.
-
-<p align="center"><img src="docs/screenshots/email.png" width="900" alt="The Wren inbox with an AI summary of a message and a friendly reply draft"></p>
-
 ### Calendar and Contacts
 
 A team calendar, your own calendars, and calendars shared with a few people.
 Contacts holds your team and your guests.
+
+### Search
+
+Press ⌘K and type. Wren finds every message and doc you can read and opens it
+at the right place. Or ask a whole question: AI answers from what was found and
+shows the messages and docs it used.
+
+The list that makes this fast is built on your own computer and locked there.
+The server never sees it. Want "price list" to also find "pricing page", even
+across languages? Turn on Smart search in Settings: one 479 MB download, and
+it runs on your computer.
 
 ## Who can see what
 
@@ -97,8 +116,15 @@ Contacts holds your team and your guests.
   the team", each person's Wren deletes the copies it sent.
 - In a doc you see who else is there and where their cursor is. Cursors go
   straight to their devices, encrypted, and are never stored.
-- Keys and passwords are locked with your system keychain (macOS Keychain,
+- Keys and your sign-in are locked with your system keychain (macOS Keychain,
   Windows Credential Manager or the Linux keyring).
+- An AI key for the team is sent to each teammate's Wren, encrypted. So when
+  someone leaves the team, make a new key.
+- While live captions are on, what people say goes to ElevenLabs to become
+  text. Everybody in the meeting can see that captions are on. Without a voice
+  key, nothing is sent.
+- In a meeting, guests can read the chat. They can't open the team's docs and
+  mind maps, or control a screen.
 
 ## Try it
 
@@ -189,6 +215,9 @@ docker compose up -d                          # starts everything
 The server gets its HTTPS certificate by itself. To update it later:
 `docker compose pull && docker compose up -d`.
 
+`setup.sh` also turns on a back-up every night and asks where it should go.
+`./restore.sh` brings one back.
+
 Already running a web server on ports 80 and 443? Back-ups, email for
 invites, and more are in [server/README.md](server/README.md).
 
@@ -199,8 +228,9 @@ invites, and more are in [server/README.md](server/README.md).
 | `app/` | The desktop app, in Flutter. |
 | `crates/wren-core` | Chat, rooms and encryption, on [matrix-rust-sdk](https://github.com/matrix-org/matrix-rust-sdk). |
 | `crates/wren-docs` | Live editing together, on the [Loro](https://loro.dev) CRDT. |
-| `crates/wren-vault` | The keychain-locked store for keys and passwords. |
-| `crates/wren-ai`, `crates/wren-mail` | AI, voice and email. |
+| `crates/wren-vault` | The keychain-locked store for keys and the chat sign-in. |
+| `crates/wren-ai` | AI and voice. |
+| `crates/wren-index` | Search: one locked file on your computer, with [SQLCipher](https://www.zetetic.net/sqlcipher/), SQLite's FTS5 and [sqlite-vec](https://github.com/asg017/sqlite-vec). |
 | `server/` | The team server in Docker: [Tuwunel](https://github.com/matrix-construct/tuwunel), [Rauthy](https://github.com/sebadob/rauthy), [LiveKit](https://livekit.io) and [Caddy](https://caddyserver.com). |
 
 Wren speaks the open [Matrix](https://matrix.org) protocol under the hood.

@@ -168,12 +168,20 @@ extension WrenContext on BuildContext {
 }
 
 /// Motion. One smooth curve and one springy one, used everywhere.
+/// Wren shows things at once, like a Mac app. Motion is kept for what has
+/// just changed (a new message, a pane that opens) and it is short.
 abstract final class WMotion {
   static const easeOut = Cubic(.22, 1, .36, 1);
   static const spring = Cubic(.34, 1.45, .64, 1);
-  static const fast = Duration(milliseconds: 150);
-  static const rise = Duration(milliseconds: 500);
-  static const pop = Duration(milliseconds: 450);
+
+  /// Hover and selection: no fade, the highlight is there at once.
+  static const fast = Duration.zero;
+
+  /// Something small that has just arrived.
+  static const pop = Duration(milliseconds: 180);
+
+  /// A pane, sheet or popover that opens.
+  static const open = Duration(milliseconds: 140);
 }
 
 /// The Mac system font is drawn a little tighter or looser at each size.

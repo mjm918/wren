@@ -44,6 +44,8 @@ pub enum WrenError {
     Verification { details: String },
     /// Reading or writing a local file failed.
     Storage { details: String },
+    /// Search could not do it. The message is the whole sentence.
+    Search { message: String },
     /// The server has no call (LiveKit) service.
     CallsNotSetUp,
     /// It took too long.
@@ -97,6 +99,7 @@ impl fmt::Display for WrenError {
             Self::Storage { details } => {
                 write!(f, "Could not read or save data on this device. ({details})")
             }
+            Self::Search { message } => write!(f, "{message}"),
             Self::CallsNotSetUp => write!(f, "This team's server has no calls set up."),
             Self::Timeout => write!(f, "This took too long. Please try again."),
             Self::Server { details } => write!(f, "The server reported a problem. ({details})"),

@@ -1,3 +1,31 @@
+## New in 0.3.0
+
+- **Search.** Press ⌘K and type. Wren finds every message and doc you can
+  read and opens it at the right place. Or ask a whole question, and AI
+  answers from what was found and shows what it used. The list behind it is
+  built on your own computer and locked there. Smart search (find by meaning,
+  across languages) is a switch in Settings: one 479 MB download.
+- **Meetings.** Plan a meeting for later: it goes into your calendar, and the
+  invitation says when, in which time zone and how to join. Several people can
+  share a screen at once, and you can make any one large. Record a meeting.
+  Chat, write a doc or draw a mind map inside the call. A teammate can ask to
+  control your screen. The meeting stays in a small window while you work
+  elsewhere.
+- **Mind maps** in Docs: topics, notes, shapes, arrows and a pen.
+- **AI.** Pick OpenAI, Claude, Gemini or your own, and paste a key. One person
+  adds the key and the whole team can use it.
+- **Faster.** Screens open at once, without things sliding in.
+- **Email is gone.** Wren has six parts now. The first start of this version
+  removes the mail accounts and mail passwords that Wren had saved. A person's
+  "Mail" button opens your computer's own mail app.
+- A new icon, and a warning in Settings when you have no recovery key yet.
+
+**Running your own server?** Update it first (`git pull`, then
+`docker compose up -d --build`): guests in a meeting get the chat and the
+bigger screens from it. Run `./setup.sh` once more: it turns on a backup
+every night and asks where the backups should go. `./restore.sh` brings one
+back. More in `server/README.md`.
+
 ## Which file do I need?
 
 | Your computer | Download |

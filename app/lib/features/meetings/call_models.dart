@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
@@ -83,6 +85,8 @@ class CallParticipant {
     this.isMe = false,
     this.handRaised = false,
     this.guest = false,
+    this.personId,
+    this.ready = true,
   });
 
   final String id;
@@ -92,11 +96,20 @@ class CallParticipant {
   /// Not somebody of the team: joined from a browser with a guest link.
   final bool guest;
 
+  /// Who of the team this is, like "@mei:example.org". Null for guests, and
+  /// until the person's device has said it.
+  final String? personId;
+
+  /// Messages reach this device. A moment after it came in.
+  final bool ready;
+
   CallParticipant copyWith({bool? micOn, bool? cameraOn, bool? speaking, bool? screenSharing, bool? handRaised}) => CallParticipant(
     id: id,
     name: name,
     isMe: isMe,
     guest: guest,
+    personId: personId,
+    ready: ready,
     micOn: micOn ?? this.micOn,
     cameraOn: cameraOn ?? this.cameraOn,
     speaking: speaking ?? this.speaking,
@@ -115,21 +128,82 @@ class CallParticipant {
       other.screenSharing == screenSharing &&
       other.isMe == isMe &&
       other.handRaised == handRaised &&
-      other.guest == guest;
+      other.guest == guest &&
+      other.personId == personId &&
+      other.ready == ready;
 
   @override
-  int get hashCode => Object.hash(id, name, micOn, cameraOn, speaking, screenSharing, isMe, handRaised, guest);
+  int get hashCode => Object.hash(id, name, micOn, cameraOn, speaking, screenSharing, isMe, handRaised, guest, personId, ready);
+}
+
+/// A screen or a window somebody shows in the call. One person can show more
+/// than one, and several people can show theirs at the same time.
+@immutable
+class SharedScreen {
+  const SharedScreen({required this.id, required this.ownerId, required this.ownerName, this.mine = false, this.guest = false, this.whole = true, this.number = 0, this.aspect});
+
+  final String id;
+  final String ownerId;
+  final String ownerName;
+  final bool mine, guest;
+
+  /// The whole screen, not one window. Only this can be controlled from afar.
+  final bool whole;
+
+  /// 1, 2, 3... when the person shows more than one, else 0.
+  final int number;
+
+  /// Width over height, when it is known.
+  final double? aspect;
+
+  /// "Your screen", "Mei's screen 2", "Tom's window (guest)".
+  String get label {
+    final what = '${whole ? 'screen' : 'window'}${number > 0 ? ' $number' : ''}';
+    return mine ? 'Your $what' : '${ownerName.split(' ').first}\'s $what${guest ? ' (guest)' : ''}';
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is SharedScreen && other.id == id && other.ownerId == ownerId && other.ownerName == ownerName && other.mine == mine && other.guest == guest && other.whole == whole && other.number == number && other.aspect == aspect;
+  @override
+  int get hashCode => Object.hash(id, ownerId, ownerName, mine, guest, whole, number, aspect);
+}
+
+/// A screen or window of this computer that can be shown in a call.
+@immutable
+class ScreenSource {
+  const ScreenSource({required this.id, required this.name, required this.whole, this.picture});
+  final String id;
+  final String name;
+  final bool whole;
+
+  /// A small picture of it (JPEG or PNG), when there is one.
+  final Uint8List? picture;
+}
+
+/// A small message from another device in the call. See `CallWire`.
+@immutable
+class CallMessage {
+  const CallMessage({required this.topic, required this.from, required this.data});
+  final String topic;
+
+  /// The participant id of the device that sent it.
+  final String from;
+  final Map<String, dynamic> data;
 }
 
 /// Everything the screen needs to draw a call at one moment.
 @immutable
 class CallSnapshot {
-  const CallSnapshot({required this.phase, required this.participants, required this.startedAt, required this.encrypted, this.problem});
+  const CallSnapshot({required this.phase, required this.participants, required this.startedAt, required this.encrypted, this.problem, this.screens = const []});
 
   final CallPhase phase;
 
   /// Everyone in the call, me included.
   final List<CallParticipant> participants;
+
+  /// Every screen and window that is shown now, the oldest first.
+  final List<SharedScreen> screens;
 
   /// When the call began. The screen shows the time since then.
   final DateTime startedAt;
@@ -146,22 +220,55 @@ class CallSnapshot {
       if (!p.isMe) p,
   ];
 
-  CallSnapshot copyWith({CallPhase? phase, List<CallParticipant>? participants, String? Function()? problem}) =>
-      CallSnapshot(phase: phase ?? this.phase, participants: participants ?? this.participants, startedAt: startedAt, encrypted: encrypted, problem: problem == null ? this.problem : problem());
+  CallSnapshot copyWith({CallPhase? phase, List<CallParticipant>? participants, List<SharedScreen>? screens, String? Function()? problem}) => CallSnapshot(
+    phase: phase ?? this.phase,
+    participants: participants ?? this.participants,
+    screens: screens ?? this.screens,
+    startedAt: startedAt,
+    encrypted: encrypted,
+    problem: problem == null ? this.problem : problem(),
+  );
 }
 
 /// One live call.
 abstract class CallSession {
   ValueListenable<CallSnapshot> get state;
 
-  /// The moving picture of a person, or of the screen they share.
-  /// Null means there is none: show the avatar tile.
-  Widget? videoFor(String participantId, {bool screen = false});
+  /// The moving picture of a person. Null means there is none: show the
+  /// avatar tile.
+  Widget? videoFor(String participantId);
+
+  /// The moving picture of a [SharedScreen], by its id.
+  Widget? videoOfScreen(String screenId);
 
   Future<void> setMic(bool on);
   Future<void> setCamera(bool on);
-  Future<void> setScreenShare(bool on);
   Future<void> setHandRaised(bool up);
+
+  /// The screens and windows of this computer, to pick from.
+  Future<List<ScreenSource>> screenSources();
+
+  /// Shows these to everyone, next to what I already show.
+  Future<void> shareScreens(List<ScreenSource> sources);
+
+  /// Stops showing one of mine, or all of them.
+  Future<void> stopSharing([String? screenId]);
+
+  /// What of this computer [screenId] is. Null when it is not mine.
+  ScreenSource? sourceOf(String screenId);
+
+  /// Messages from the other devices in the call, locked end to end.
+  Stream<CallMessage> get messages;
+
+  /// Sends a message to everyone, or for the device [to]. The others do not
+  /// see that one, but it is no secret: it reaches every device in the call.
+  /// What only some may read goes in a `SealedBox` first. With [fast] it may
+  /// get lost on a bad line (for things that are old a moment later).
+  Future<void> send(String topic, Map<String, dynamic> data, {String? to, bool fast = false});
+
+  /// Gives the sound of one person as it comes: 16 kHz, one channel, 16 bit.
+  /// Null when there is no sound to give. Call the result to stop.
+  FutureOr<void> Function()? hear(String participantId, void Function(Uint8List pcm) onSound);
   Future<void> leave();
 }
 
@@ -216,13 +323,16 @@ class Meeting {
 
   CallTarget get target => CallTarget(roomId: roomId, title: title);
 
-  Meeting copyWith({Duration? length, bool? live, bool? ended, GuestLink? guests}) => Meeting(
+  /// Planned for later: nobody is in it and it has not ended.
+  bool get planned => !live && !ended;
+
+  Meeting copyWith({String? title, DateTime? start, Duration? length, bool? live, bool? ended, GuestLink? guests}) => Meeting(
     guests: guests ?? this.guests,
     id: id,
-    title: title,
+    title: title ?? this.title,
     roomId: roomId,
     code: code,
-    start: start,
+    start: start ?? this.start,
     people: people,
     length: length ?? this.length,
     live: live ?? this.live,
@@ -237,17 +347,32 @@ abstract class MeetingsRepository {
   /// Makes a meeting that starts now.
   Future<Meeting> startInstant(String title);
 
+  /// Plans a meeting for later. It gets its code and its room now, so people
+  /// can be invited before it starts. Nobody is in it yet.
+  Future<Meeting> schedule({required String title, required DateTime start, Duration length = const Duration(minutes: 30)});
+
+  /// Gives a meeting that has not ended a new name, start or planned length.
+  /// What is left out stays. Null when there is no such meeting.
+  Future<Meeting?> change(String meetingId, {String? title, DateTime? start, Duration? length});
+
   /// Finds a meeting from a code or a pasted link. Null when there is none.
   Future<Meeting?> findByCode(String code);
 
+  /// Called when somebody of the team joins: people are in it now.
+  Future<void> markLive(String meetingId);
+
   /// Called when the last person leaves. [length] is how long it took.
+  ///
+  /// A planned meeting that everybody left before its time is not over: it
+  /// goes back to planned, so the invitation still works at the right time.
   Future<void> markEnded(String meetingId, Duration length);
 
   /// Keeps the meeting's guest link, so everyone of the team in the meeting
   /// has the same one and can let people in.
   Future<void> setGuests(String meetingId, GuestLink link);
 
-  /// Drops a meeting that was made but never started.
+  /// Drops a meeting that never started: a new one that was not joined, or
+  /// a planned one that is cancelled.
   Future<void> remove(String meetingId);
 }
 
@@ -271,15 +396,25 @@ class CaptionLine {
   final bool done;
 }
 
-/// Live captions and notes. Null in [callAiProvider] means AI is not set up.
+/// Live captions and notes. Null in [callAiProvider] means there are none.
 abstract class CallAi {
   /// The name of what turns speech into text, as the user knows it, like
   /// "ElevenLabs Scribe". Shown next to the captions. Empty shows no name.
   String get captionsBy;
 
+  /// False without a voice key: then there are no captions.
+  bool get hasCaptions;
+
+  /// False without a model to write them: then there are only captions.
+  bool get hasNotes;
+
   /// What people say, as text. The same line is sent again as it grows, then
   /// one last time with [CaptionLine.done] set.
   Stream<CaptionLine> captions(CallSession s);
+
+  /// How long to wait after a finished line before the notes are written
+  /// again, when there are [lines] lines.
+  Duration notesPause(int lines);
 
   /// Notes for everything said so far, sent piece by piece as plain text.
   ///

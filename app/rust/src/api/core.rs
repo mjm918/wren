@@ -40,8 +40,13 @@ impl From<WrenError> for Failure {
 
 type Res<T> = Result<T, Failure>;
 
-fn core() -> Res<WrenCore> {
+pub(crate) fn core() -> Res<WrenCore> {
     current().ok_or(Failure { kind: "NotStarted".into(), message: "The app is still starting. Try again in a moment.".into() })
+}
+
+/// The data folder the running core was started on.
+pub(crate) fn core_dir() -> Option<PathBuf> {
+    CORE.read().ok().and_then(|c| c.as_ref().map(|(dir, _)| dir.clone()))
 }
 
 /// Sends every item of a stream to Dart until Dart stops listening.
@@ -52,6 +57,21 @@ where
     flutter_rust_bridge::spawn(async move {
         while let Some(item) = stream.next().await {
             if sink.add(item).is_err() {
+                break;
+            }
+        }
+    });
+}
+
+/// Like `pump`, for a stream whose items are changed on the way to Dart.
+pub(crate) fn pump_map<T, U>(mut stream: WrenStream<T>, sink: StreamSink<U>, change: impl Fn(T) -> U + Send + 'static)
+where
+    T: Send + 'static,
+    U: SseEncode + Send + 'static,
+{
+    flutter_rust_bridge::spawn(async move {
+        while let Some(item) = stream.next().await {
+            if sink.add(change(item)).is_err() {
                 break;
             }
         }
@@ -129,8 +149,15 @@ pub async fn sso_login(
     Ok(core()?.sso_login(&homeserver, idp_id, open).await?)
 }
 
+/// Signs out. Nothing of the account stays on this device: the core
+/// deletes its data and the search index, and the key of the index leaves
+/// the vault.
 pub async fn logout() -> Res<()> {
-    Ok(core()?.logout().await?)
+    let result = core()?.logout().await;
+    if let Some(dir) = core_dir() {
+        super::index::forget_index_key(&dir).await;
+    }
+    Ok(result?)
 }
 
 /// Stops syncing and closes the data folder. `core_start` starts it again.
@@ -226,6 +253,13 @@ pub async fn watch_timeline(room_id: String, sink: StreamSink<Vec<TimelineEntry>
 /// Loads older messages. False when there are no more.
 pub async fn paginate_back(room_id: String, count: u16) -> Res<bool> {
     Ok(core()?.paginate_back(&room_id, count).await?)
+}
+
+/// Loads older messages until one message is in the timeline, so the app
+/// can scroll to it. `message_id` is the event id of the message or its
+/// `MessageItem::id`. False: it was deleted, or it is too far back.
+pub async fn load_until(room_id: String, message_id: String) -> Res<bool> {
+    Ok(core()?.load_until(&room_id, &message_id).await?)
 }
 
 pub async fn send_text(room_id: String, body: String) -> Res<()> {

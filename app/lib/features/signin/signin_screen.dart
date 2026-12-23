@@ -1,7 +1,4 @@
-import 'dart:io' show Platform;
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
@@ -15,6 +12,7 @@ import '../../widgets/pressable.dart';
 import '../../widgets/surfaces.dart';
 import '../ai/ai_setup_card.dart';
 import 'auth_backend.dart';
+import 'recovery_key_card.dart';
 import 'signin_controller.dart';
 
 /// The four sign-in steps in one floating card.
@@ -88,7 +86,7 @@ class SignInScreen extends ConsumerWidget {
                           ],
                         ),
                       ),
-                    ).rise(0),
+                    ),
                     const SizedBox(height: 18),
                     Row(
                       mainAxisSize: MainAxisSize.min,
@@ -97,7 +95,7 @@ class SignInScreen extends ConsumerWidget {
                         const SizedBox(width: 6),
                         Flexible(child: Text('Open source. Encrypted end to end.', style: t.caption)),
                       ],
-                    ).rise(6),
+                    ),
                   ],
                 ),
               ),
@@ -317,7 +315,7 @@ class _TeamStepState extends ConsumerState<_TeamStep> {
                 ),
               Lookup.found => Padding(
                   padding: const EdgeInsets.only(top: 12),
-                  child: _TeamCard(server: s.server!).rise(0),
+                  child: _TeamCard(server: s.server!),
                 ),
             },
           ),
@@ -601,53 +599,7 @@ class _DeviceStepState extends ConsumerState<_DeviceStep> {
     final Widget body;
     final List<Widget> actions;
     if (first) {
-      body = WCard(
-        padding: const EdgeInsets.fromLTRB(14, 11, 12, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Recovery key', style: t.body.copyWith(fontWeight: FontWeight.w500, height: 1.35)),
-                      if (s.recoveryKey == null)
-                        const ShimmerText('Making your key…')
-                      else
-                        SelectableText(
-                          s.recoveryKey!,
-                          style: TextStyle(
-                            fontFamily: Platform.isMacOS ? 'Menlo' : 'Consolas',
-                            fontFamilyFallback: const ['SF Mono', 'Consolas', 'monospace'],
-                            fontSize: 12.5,
-                            height: 1.4,
-                            letterSpacing: .2,
-                            color: t.tx,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                WButton(
-                  label: s.keyCopied ? 'Copied' : 'Copy',
-                  icon: s.keyCopied ? WIcons.check : null,
-                  onTap: s.recoveryKey == null
-                      ? null
-                      : () {
-                          Clipboard.setData(ClipboardData(text: s.recoveryKey!));
-                          c.markKeyCopied();
-                        },
-                ),
-              ],
-            ),
-            const SizedBox(height: 7),
-            Text('Keep it safe. It opens your chats if you lose every device.', style: t.caption),
-          ],
-        ),
-      );
+      body = RecoveryKeyCard(recoveryKey: s.recoveryKey, copied: s.keyCopied, onCopied: c.markKeyCopied);
       actions = [_big('I saved it', primary: true, enabled: s.recoveryKey != null, onTap: c.continueFromDevice)];
     } else if (s.typeKey) {
       body = Column(
@@ -696,7 +648,7 @@ class _DeviceStepState extends ConsumerState<_DeviceStep> {
                     spacing: 10,
                     runSpacing: 10,
                     children: [
-                      for (final (i, sym) in symbols.indexed) _CodeTile(symbol: sym, big: symbols.length <= 3).pop(delayMs: 80 + 70 * i, origin: Alignment.center),
+                      for (final sym in symbols) _CodeTile(symbol: sym, big: symbols.length <= 3).pop(origin: Alignment.center),
                     ],
                   ),
                 ],
@@ -773,7 +725,7 @@ class _AiStepState extends ConsumerState<_AiStep> {
     final c = ref.read(signInProvider.notifier);
     return _Step(
       title: 'Connect AI',
-      sub: 'Pick what Wren may use. You bring the keys.',
+      sub: 'Pick what Wren may use. One key works for the whole team.',
       error: _error,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

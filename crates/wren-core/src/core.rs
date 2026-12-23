@@ -33,6 +33,7 @@ use tokio_stream::wrappers::WatchStream;
 
 use crate::{
     error::{Result, WrenError},
+    search::SearchStatus,
     secret_store::{hex_decode, new_store_passphrase, FileSecretStore, SecretStore, StoredSession},
     types::*,
     verification::VerificationFlow,
@@ -68,9 +69,15 @@ pub(crate) struct Channels {
     pub(crate) recovery: watch::Sender<RecoveryState>,
     pub(crate) verification: watch::Sender<VerificationState>,
     pub(crate) verification_events: broadcast::Sender<VerificationEvent>,
+    pub(crate) search: watch::Sender<SearchStatus>,
 }
 
 impl Channels {
+    #[cfg(test)]
+    pub(crate) fn for_tests() -> Self {
+        Self::new()
+    }
+
     fn new() -> Self {
         Self {
             sync_state: watch::Sender::new(SyncState::Idle),
@@ -78,6 +85,7 @@ impl Channels {
             recovery: watch::Sender::new(RecoveryState::Unknown),
             verification: watch::Sender::new(VerificationState::Unknown),
             verification_events: broadcast::Sender::new(64),
+            search: watch::Sender::new(SearchStatus::default()),
         }
     }
 
@@ -86,6 +94,7 @@ impl Channels {
         self.rooms.send_replace(Vec::new());
         self.recovery.send_replace(RecoveryState::Unknown);
         self.verification.send_replace(VerificationState::Unknown);
+        self.search.send_replace(SearchStatus::default());
     }
 }
 
@@ -97,6 +106,12 @@ pub(crate) struct Inner {
     /// Only one sign-in, restore or sign-out runs at a time.
     lifecycle: AsyncMutex<()>,
     pub(crate) channels: Arc<Channels>,
+    /// The search index of the signed-in account, once it was started.
+    pub(crate) search: StdRwLock<Option<Arc<crate::search::Search>>>,
+    /// Search starts and stops one at a time.
+    pub(crate) search_lock: AsyncMutex<()>,
+    /// Settings of search that only tests change.
+    pub(crate) search_knobs: StdMutex<crate::search::Knobs>,
 }
 
 impl Drop for Inner {
@@ -120,6 +135,8 @@ pub(crate) struct Session {
     pub(crate) user_id: OwnedUserId,
     /// One live timeline per room, made on first use.
     pub(crate) timelines: AsyncMutex<HashMap<OwnedRoomId, Arc<Timeline>>>,
+    /// Who watches the timelines, and which of them a jump made long.
+    pub(crate) timeline_use: StdMutex<crate::timeline::TimelineUse>,
     /// Loading older messages happens one at a time.
     pub(crate) paginate_lock: Arc<AsyncMutex<()>>,
     /// Rooms the sync keeps fully up to date (opened timelines, app data).
@@ -148,6 +165,10 @@ pub(crate) struct Session {
     pub(crate) forget_types: Arc<StdMutex<BTreeSet<String>>>,
     /// True once the task that wipes such rooms runs.
     pub(crate) forget_watch: std::sync::atomic::AtomicBool,
+    /// The room keys that came since the session started, for search to
+    /// take over (see `search::key_stream`). Gone once search took it, or
+    /// found that it is turned off.
+    pub(crate) early_keys: StdMutex<Option<crate::search::KeyStream>>,
     tasks: StdMutex<Vec<JoinHandle<()>>>,
 }
 
@@ -209,6 +230,9 @@ impl WrenCore {
                 account: StdRwLock::new(None),
                 lifecycle: AsyncMutex::new(()),
                 channels: Arc::new(Channels::new()),
+                search: StdRwLock::new(None),
+                search_lock: AsyncMutex::new(()),
+                search_knobs: StdMutex::new(crate::search::Knobs::default()),
             }),
         })
     }
@@ -379,7 +403,12 @@ impl WrenCore {
     pub async fn logout(&self) -> Result<()> {
         crate::boxed(async move {
             let _guard = self.inner.lifecycle.lock().await;
+            // The session goes first: a search that is just about to
+            // start finds nobody signed in and opens nothing.
             let session = self.take_session();
+            // The search index is a copy of what this account can read:
+            // it goes with the account.
+            self.search_stop().await;
             if let Some(session) = session {
                 session.stop().await;
                 match tokio::time::timeout(Duration::from_secs(15), session.client.logout()).await {
@@ -406,7 +435,10 @@ impl WrenCore {
     pub async fn shutdown(&self) {
         crate::boxed(async move {
             let _guard = self.inner.lifecycle.lock().await;
-            if let Some(session) = self.take_session() {
+            // The session first, as in `logout`.
+            let session = self.take_session();
+            self.search_stop().await;
+            if let Some(session) = session {
                 session.stop().await;
             }
             if let Ok(mut account) = self.inner.account.write() {
@@ -446,9 +478,11 @@ impl WrenCore {
         self.inner.config.data_dir.join(MEDIA_DIR)
     }
 
-    /// Delete the databases and the media cache (not the saved session).
+    /// Delete the databases, the media cache and the search index (not the
+    /// saved session).
     fn wipe_local_data(&self) {
-        for dir in [self.store_dir(), self.media_dir()] {
+        let search_dir = self.inner.config.data_dir.join(crate::search::SEARCH_DIR);
+        for dir in [self.store_dir(), self.media_dir(), search_dir] {
             if let Err(error) = std::fs::remove_dir_all(&dir) {
                 if error.kind() != std::io::ErrorKind::NotFound {
                     tracing::warn!(%error, ?dir, "could not delete local data");
@@ -635,12 +669,15 @@ impl WrenCore {
             .await
             .map_err(|e| WrenError::other(format!("could not set up sync: {e}")))?;
         let sync_service = Arc::new(sync_service);
+        // Before the first sync, so that no key that comes is missed.
+        let early_keys = crate::search::key_stream(&client).await;
 
         let session = Arc::new(Session {
             client: client.clone(),
             sync_service: sync_service.clone(),
             user_id: user_id.clone(),
             timelines: AsyncMutex::new(HashMap::new()),
+            timeline_use: StdMutex::new(crate::timeline::TimelineUse::default()),
             paginate_lock: Arc::new(AsyncMutex::new(())),
             subscribed_rooms: StdMutex::new(BTreeSet::new()),
             dm_rooms: StdMutex::new(HashMap::new()),
@@ -654,6 +691,7 @@ impl WrenCore {
             signals: crate::signals::Signals::new(),
             forget_types: Arc::new(StdMutex::new(BTreeSet::new())),
             forget_watch: std::sync::atomic::AtomicBool::new(false),
+            early_keys: StdMutex::new(Some(early_keys)),
             tasks: StdMutex::new(Vec::new()),
         });
         crate::signals::listen(&client, session.signals.clone());

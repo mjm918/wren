@@ -75,7 +75,7 @@ class _QuickAddState extends ConsumerState<QuickAdd> {
         end: q.allDay ? start : start.add(Duration(minutes: q.minutes)),
         allDay: q.allDay,
         people: {repo.me, ...q.people}.toList(),
-        alertMinutes: q.allDay ? null : 10,
+        alertMinutes: q.allDay ? null : newEventAlertMinutes,
       ));
       if (!mounted) return;
       _text.clear();
@@ -138,13 +138,13 @@ class _QuickAddState extends ConsumerState<QuickAdd> {
                       const SizedBox(width: 6),
                       KeyedSubtree(
                         key: ValueKey('t${q.startMin}'),
-                        child: _Mark(icon: WIcons.clock, label: q.allDay ? 'All day' : minutesText(q.startMin!)).pop(delayMs: 60, origin: Alignment.center),
+                        child: _Mark(icon: WIcons.clock, label: q.allDay ? 'All day' : minutesText(q.startMin!)).pop(origin: Alignment.center),
                       ),
                       for (final id in q.people.take(2)) ...[
                         const SizedBox(width: 6),
                         KeyedSubtree(
                           key: ValueKey('p$id'),
-                          child: _Mark(person: people.person(id), label: people.person(id).firstName).pop(delayMs: 120, origin: Alignment.center),
+                          child: _Mark(person: people.person(id), label: people.person(id).firstName).pop(origin: Alignment.center),
                         ),
                       ],
                     ],

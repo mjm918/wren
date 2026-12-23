@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/ai/ai_setup.dart';
 import '../features/ai/ai_setup_card.dart';
+import '../features/search/search_settings.dart';
+import '../features/signin/recovery_key_setting.dart';
 import '../features/signin/signin_controller.dart';
 import '../state/app_state.dart';
 import '../theme/tokens.dart';
@@ -11,10 +13,10 @@ import '../updates/update_views.dart';
 import '../widgets/avatar.dart';
 import '../widgets/controls.dart';
 import '../widgets/icons.dart';
-import '../widgets/motion.dart';
 import '../widgets/surfaces.dart';
 
-/// Settings: who you are, how the app looks, updates, and what AI it may use.
+/// Settings: who you are, how the app looks, updates, what AI it may use,
+/// and search.
 class SettingsSheet extends ConsumerStatefulWidget {
   const SettingsSheet({super.key});
 
@@ -61,7 +63,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
           child: GestureDetector(
             onTap: _close,
             child: ColoredBox(color: t.scrim),
-          ).animate().fadeIn(duration: const Duration(milliseconds: 200)),
+          ).animate().fadeIn(duration: const Duration(milliseconds: 90)),
         ),
         Center(
           child: Padding(
@@ -130,7 +132,8 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                                   'Keep your recovery key. You need it to read old chats when you sign in again.',
                                   style: t.caption.copyWith(height: 1.4),
                                 ),
-                              ).rise(),
+                              ),
+                            const RecoveryKeySetting(),
                             const SizedBox(height: 18),
                             _Label('Look'),
                             WCard(
@@ -177,10 +180,11 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                             Padding(
                               padding: const EdgeInsets.only(top: 8, left: 2),
                               child: Text(
-                                _aiError ?? 'Keys stay on this $deviceWord. AI only sees what you pick.',
+                                _aiError ?? (ai.hasTeam ? 'One key works for the whole team. AI only sees what you pick.' : 'Keys stay on this $deviceWord. AI only sees what you pick.'),
                                 style: t.caption.copyWith(height: 1.4, color: _aiError == null ? null : t.bad),
                               ),
                             ),
+                            const SearchSettings(),
                           ],
                         ),
                       ),
@@ -189,8 +193,8 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                 ),
               )
                   .animate()
-                  .fadeIn(duration: const Duration(milliseconds: 160))
-                  .scale(begin: const Offset(.97, .97), end: const Offset(1, 1), duration: const Duration(milliseconds: 320), curve: WMotion.easeOut),
+                  .fadeIn(duration: const Duration(milliseconds: 90))
+                  .scale(begin: const Offset(.97, .97), end: const Offset(1, 1), duration: WMotion.open, curve: WMotion.easeOut),
             ),
           ),
         ),

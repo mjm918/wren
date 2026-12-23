@@ -8,7 +8,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'core.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `core`, `current`, `pump`
+// These functions are ignored because they are not marked as `pub`: `core_dir`, `core`, `current`, `pump_map`, `pump`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `fmt`, `from`
 
 /// Call at app start. `data_dir` is where this device keeps its data.
@@ -64,6 +64,9 @@ Future<Account> ssoLogin({
   openUrl: openUrl,
 );
 
+/// Signs out. Nothing of the account stays on this device: the core
+/// deletes its data and the search index, and the key of the index leaves
+/// the vault.
 Future<void> logout() => RustLib.instance.api.crateApiCoreLogout();
 
 /// Stops syncing and closes the data folder. `core_start` starts it again.
@@ -143,6 +146,15 @@ Stream<List<TimelineEntry>> watchTimeline({required String roomId}) =>
 /// Loads older messages. False when there are no more.
 Future<bool> paginateBack({required String roomId, required int count}) =>
     RustLib.instance.api.crateApiCorePaginateBack(roomId: roomId, count: count);
+
+/// Loads older messages until one message is in the timeline, so the app
+/// can scroll to it. `message_id` is the event id of the message or its
+/// `MessageItem::id`. False: it was deleted, or it is too far back.
+Future<bool> loadUntil({required String roomId, required String messageId}) =>
+    RustLib.instance.api.crateApiCoreLoadUntil(
+      roomId: roomId,
+      messageId: messageId,
+    );
 
 Future<void> sendText({required String roomId, required String body}) =>
     RustLib.instance.api.crateApiCoreSendText(roomId: roomId, body: body);

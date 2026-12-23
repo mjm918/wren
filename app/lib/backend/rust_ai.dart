@@ -1,6 +1,7 @@
 import 'core_streams.dart';
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show AnyhowException;
@@ -8,9 +9,13 @@ import 'package:path/path.dart' as p;
 import 'package:record/record.dart';
 
 import '../features/ai/ai_service.dart';
+import '../features/ai/ai_setup.dart';
+import '../features/meetings/call_models.dart' show CaptionLine;
+import '../features/meetings/live_captions.dart';
 import '../src/rust/api/ai.dart' as rust;
 import '../src/rust/api/core.dart' show Failure;
 import '../platform/platform_info.dart' as os;
+import '../features/search/search_index.dart';
 
 AiProblem aiProblemFrom(Object e) => switch (e) {
   AiProblem() => e,
@@ -51,7 +56,7 @@ class RustAiService implements AiService {
   static List<rust.Line> _lines(List<ChatLine> lines) => [for (final l in lines) rust.Line(sender: l.who, time: l.when, text: l.text)];
 
   @override
-  Stream<String> ask(String question, {String about = '', List<ChatLine> lines = const [], List<AiTurn> history = const []}) async* {
+  Stream<String> ask(String question, {String about = '', List<ChatLine> lines = const [], List<AiTurn> history = const [], List<AiSource> sources = const []}) async* {
     final s = await _settings();
     yield* _clean(
       rust
@@ -62,6 +67,9 @@ class RustAiService implements AiService {
             kind: 'chat',
             contextLines: _lines(lines),
             past: [for (final t in history) rust.Turn(mine: t.mine, text: t.text)],
+            // What search found. The AI answers from these texts and names
+            // each one it used by its number, like [2].
+            sources: [for (final s in sources) rust.AskSource(number: s.number, title: s.title, kind: s.found.kind == FoundKind.doc ? 'doc' : 'chat', text: s.text)],
           )
           .quick,
     );
@@ -82,13 +90,13 @@ class RustAiService implements AiService {
   @override
   Future<List<String>> findTasks(List<ChatLine> lines) => _run(() async => [for (final t in await rust.aiFindTasks(settings: await _settings(), from: _lines(lines))) t.title]);
 
-  /// Writes or rewrites text (mail, docs).
+  /// Writes or rewrites text (chat, docs).
   Stream<String> write(String instruction, {String? draft, String? tone}) async* {
     final s = await _settings();
     yield* _clean(rust.aiWrite(settings: s, instruction: instruction, draft: draft, tone: tone).quick);
   }
 
-  /// Answers about any text (a doc, a mail thread).
+  /// Answers about any text (a doc, a list of tasks).
   Stream<String> askAbout(String question, {required String title, required String kind, required String text, List<AiTurn> history = const []}) async* {
     final s = await _settings();
     yield* _clean(
@@ -101,12 +109,40 @@ class RustAiService implements AiService {
             contextLines: const [],
             contextText: text,
             past: [for (final t in history) rust.Turn(mine: t.mine, text: t.text)],
+            sources: const [],
           )
           .quick,
     );
   }
 
-  Future<rust.Notes> meetingNotes(List<ChatLine> said) => _run(() async => rust.aiMeetingNotes(settings: await _settings(), said: _lines(said)));
+  /// Notes for a meeting, in the form `CallNotes.parse` reads.
+  Future<String> meetingNotes(List<CaptionLine> said) => _run(() async {
+    String two(int n) => n.toString().padLeft(2, '0');
+    final n = await rust.aiMeetingNotes(
+      settings: await _settings(),
+      said: [for (final l in said) rust.Line(sender: l.speakerName, time: '${two(l.at.hour)}:${two(l.at.minute)}', text: l.text)],
+    );
+    return callNotesText(
+      summary: n.summary,
+      decisions: n.decisions,
+      tasks: [for (final t in n.actionItems) (title: t.title, who: t.assignee, due: t.due)],
+    );
+  });
+}
+
+/// Setup checks. The tiny question that proves a key and a model goes through
+/// the same Rust code as every later question.
+class RustAiProbe extends HttpAiProbe {
+  @override
+  Future<void> tryModel(String baseUrl, String? key, String model) async {
+    final rust.AiCheck check;
+    try {
+      check = await rust.aiCheck(settings: rust.AiSettings(baseUrl: baseUrl, apiKey: key, model: model));
+    } on Object catch (e) {
+      throw AiSetupProblem(aiProblemFrom(e).message);
+    }
+    if (!check.ok) throw AiSetupProblem(check.note);
+  }
 }
 
 /// Reads text out loud with ElevenLabs and plays it.
@@ -165,4 +201,25 @@ class RustDictation implements Dictation {
   Future<void> cancel() async {
     await _rec.cancel();
   }
+}
+
+/// Live speech to text by ElevenLabs, for the captions of a call.
+class RustEars implements Ears {
+  RustEars._(this._ears);
+  final rust.LiveEars _ears;
+
+  static Future<Ears> open(Future<String?> Function() readKey) => _run(() async {
+    final key = await readKey();
+    if (key == null) throw const AiProblem('Add a voice key in Settings.');
+    return RustEars._(await rust.LiveEars.open(settings: rust.VoiceSettings(apiKey: key)));
+  });
+
+  @override
+  late final Stream<({String text, bool done})> words = _ears.words().quick.map((w) => (text: w.text, done: w.done)).handleError((Object e) => throw aiProblemFrom(e));
+
+  @override
+  Future<void> hear(Uint8List pcm) => _run(() => _ears.hear(pcm: pcm));
+
+  @override
+  void close() => _ears.close();
 }

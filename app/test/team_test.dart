@@ -125,6 +125,133 @@ void main() {
       await r.remove(m.id);
       expect(await r.watchMeetings().first, isEmpty);
     });
+
+    group('planned for later', () {
+      final start = DateTime(2026, 12, 24, 15);
+
+      test('it has its code and its room at once, and nobody is in it', () async {
+        final r = repo();
+        final m = await r.schedule(title: '  Launch plan ', start: start, length: const Duration(minutes: 45));
+        expect(m.title, 'Launch plan');
+        expect((m.live, m.ended, m.planned), (false, false, true));
+        expect((m.start, m.length), (start, const Duration(minutes: 45)));
+        expect(m.code, matches(RegExp(r'^[a-z]{3}-[a-z]{4}-[a-z]{3}$')));
+        expect(m.id, m.code);
+        expect(opened, ['wren-meet-${m.code}'], reason: 'the room is there before the meeting, so a guest link can be made');
+        expect(m.roomId, '!room-of-wren-meet-${m.code}');
+        expect(m.guests, isNull);
+        expect(m.people, isEmpty, reason: 'I do not list myself');
+
+        final kept = (await store.list(meetingKind)).single;
+        expect(kept.data, {'title': 'Launch plan', 'room': m.roomId, 'code': m.code, 'start': start.millisecondsSinceEpoch, 'minutes': 45, 'by': '@aina:x.org', 'live': false, 'ended': false});
+        final listed = (await r.watchMeetings().first).single;
+        expect((listed.id, listed.title, listed.start, listed.length, listed.planned), (m.id, 'Launch plan', start, const Duration(minutes: 45), true));
+
+        // Half an hour when nothing is said, and a name when none was typed.
+        final plain = await r.schedule(title: ' ', start: start);
+        expect((plain.title, plain.length), ('Meeting', const Duration(minutes: 30)));
+        expect(plain.code, isNot(m.code));
+      });
+
+      test('a teammate finds it by its code before it starts, and joins its room', () async {
+        final m = await repo().schedule(title: 'Launch plan', start: start);
+        opened.clear();
+        // Mei's device reads the same records.
+        final mei = MemoryRecordStore(me: '@mei:x.org');
+        for (final r in await store.list(meetingKind)) {
+          await mei.put(meetingKind, r.id, r.data);
+        }
+        final hers = repo(on: mei);
+        final found = await hers.findByCode(' ${m.code.toUpperCase()} ');
+        expect((found?.id, found?.title, found?.start, found?.planned), (m.id, 'Launch plan', start, true));
+        expect(found?.people, ['Aina Rahman'], reason: 'who planned it');
+        expect(opened, ['wren-meet-${m.code}']);
+        expect((await hers.watchMeetings().first).single.live, isFalse, reason: 'looking it up does not start it');
+      });
+
+      test('its name, start and length can be changed; what is left out stays', () async {
+        final r = repo();
+        final m = await r.schedule(title: 'Launch plan', start: start);
+        await r.setGuests(m.id, GuestLink.fresh('call-room'));
+        final link = (await r.watchMeetings().first).single.guests;
+
+        final later = DateTime(2026, 12, 28, 9, 30);
+        var now = await r.change(m.id, start: later);
+        expect((now?.title, now?.start, now?.length), ('Launch plan', later, const Duration(minutes: 30)));
+        now = await r.change(m.id, title: ' Launch review ', length: const Duration(hours: 1));
+        expect((now?.title, now?.start, now?.length), ('Launch review', later, const Duration(hours: 1)));
+        now = await r.change(m.id, title: '  ');
+        expect(now?.title, 'Launch review', reason: 'an empty name changes nothing');
+
+        final listed = (await r.watchMeetings().first).single;
+        expect((listed.title, listed.start, listed.length), ('Launch review', later, const Duration(hours: 1)));
+        expect((listed.code, listed.roomId, listed.planned), (m.code, m.roomId, true), reason: 'the same meeting, the same code');
+        expect(listed.guests, link, reason: 'the guest link that was sent still works');
+        expect(opened, hasLength(1), reason: 'no new room');
+      });
+
+      test('a meeting that is over, or is not there, cannot be changed', () async {
+        final r = repo();
+        final m = await r.schedule(title: 'Launch plan', start: start);
+        clock = start.add(const Duration(minutes: 40));
+        await r.markEnded(m.id, const Duration(minutes: 30));
+        expect(await r.change(m.id, start: start.add(const Duration(days: 1))), isNull);
+        expect((await r.watchMeetings().first).single.start, start);
+        expect(await r.change('not-there', title: 'X'), isNull);
+        expect(await store.list(meetingKind), hasLength(1));
+      });
+
+      test('joining makes it live for everyone, and the last one out ends it', () async {
+        var writes = 0;
+        final counted = MemoryRecordStore(me: '@aina:x.org', clock: () => ++writes);
+        final r = repo(on: counted);
+        final m = await r.schedule(title: 'Launch plan', start: start);
+        clock = start.add(const Duration(minutes: 1));
+        await r.markLive(m.id);
+        var listed = (await r.watchMeetings().first).single;
+        expect((listed.live, listed.ended, listed.planned), (true, false, false));
+        expect(listed.start, start, reason: 'it keeps the time it was planned for');
+        expect((await counted.list(meetingKind)).single.data['live'], isTrue, reason: 'in the shared record, so teammates see it');
+
+        // Already live: nothing is written again.
+        final before = writes;
+        await r.markLive(m.id);
+        await r.markLive('not-there');
+        expect(writes, before);
+
+        clock = start.add(const Duration(minutes: 26));
+        await r.markEnded(m.id, const Duration(minutes: 25));
+        listed = (await r.watchMeetings().first).single;
+        expect((listed.live, listed.ended, listed.length), (false, true, const Duration(minutes: 25)));
+        expect(await r.findByCode(m.code), isNull, reason: 'over: its code no longer joins');
+      });
+
+      test('trying it out before its time does not end it', () async {
+        final r = repo();
+        final m = await r.schedule(title: 'Launch plan', start: start, length: const Duration(minutes: 45));
+        // The day before: join for two minutes to check the camera, then leave.
+        clock = start.subtract(const Duration(days: 1));
+        await r.markLive(m.id);
+        expect((await r.watchMeetings().first).single.live, isTrue);
+        await r.markEnded(m.id, const Duration(minutes: 2));
+        final listed = (await r.watchMeetings().first).single;
+        expect((listed.live, listed.ended, listed.planned), (false, false, true));
+        expect(listed.length, const Duration(minutes: 45), reason: 'the planned length stays');
+        expect((await r.findByCode(m.code))?.id, m.id, reason: 'the invitation still works');
+      });
+
+      test('cancelled: it is gone and its code is unknown', () async {
+        final r = repo();
+        final m = await r.schedule(title: 'Launch plan', start: start);
+        final other = await r.schedule(title: 'Stays', start: start);
+        await r.remove(m.id);
+        expect((await r.watchMeetings().first).map((x) => x.title), ['Stays']);
+        opened.clear();
+        expect(await r.findByCode(m.code), isNull);
+        expect(opened, isEmpty);
+        expect((await r.findByCode(other.code))?.id, other.id);
+      });
+    });
   });
 
   test('People in a call show with their team name, never a raw id', () {

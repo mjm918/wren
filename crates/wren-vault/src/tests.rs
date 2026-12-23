@@ -79,11 +79,11 @@ fn round_trip() {
 fn secrets_are_not_in_the_file_as_text() {
     let dir = tempfile::tempdir().unwrap();
     let vault = open(dir.path(), &MemoryKeyStore::new()).unwrap();
-    vault.set("mail.password", "hunter2-very-plain").unwrap();
+    vault.set("voice.key", "hunter2-very-plain").unwrap();
     let bytes = vault_bytes(dir.path());
     let text = String::from_utf8_lossy(&bytes);
     assert!(!text.contains("hunter2"));
-    assert!(!text.contains("mail.password"), "names are sealed too");
+    assert!(!text.contains("voice.key"), "names are sealed too");
 }
 
 #[test]
@@ -149,6 +149,36 @@ fn delete_and_names() {
     let before = vault_bytes(dir.path());
     vault.delete("nope").unwrap();
     assert_eq!(vault_bytes(dir.path()), before);
+}
+
+#[test]
+fn delete_prefix_takes_only_names_that_start_with_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = open(dir.path(), &MemoryKeyStore::new()).unwrap();
+    vault.set("old:a@example.test", "pw-a").unwrap();
+    vault.set("old:b@example.test", "pw-b").unwrap();
+    vault.set("old", "no colon").unwrap();
+    vault.set("ai.old:key", "sk-test").unwrap();
+    vault.set("chat.session", "{}").unwrap();
+
+    assert_eq!(vault.delete_prefix("old:").unwrap(), 2);
+    assert_eq!(
+        vault.names().unwrap(),
+        ["ai.old:key", "chat.session", "old"]
+    );
+    assert_eq!(vault.get("ai.old:key").unwrap().as_deref(), Some("sk-test"));
+
+    // Nothing left with that start: fine, and the file is not written again.
+    let before = vault_bytes(dir.path());
+    assert_eq!(vault.delete_prefix("old:").unwrap(), 0);
+    assert_eq!(vault_bytes(dir.path()), before);
+
+    // An empty start would mean "everything", so it is refused.
+    assert!(matches!(
+        vault.delete_prefix(""),
+        Err(VaultError::Invalid(_))
+    ));
+    assert_eq!(vault.names().unwrap().len(), 3);
 }
 
 #[test]

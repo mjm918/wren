@@ -63,8 +63,8 @@ class MessengerScreen extends ConsumerWidget {
                 right: 0,
                 child: panel(floating: true)
                     .animate()
-                    .fadeIn(duration: const Duration(milliseconds: 180))
-                    .moveX(begin: 24, end: 0, duration: const Duration(milliseconds: 320), curve: WMotion.easeOut),
+                    .fadeIn(duration: const Duration(milliseconds: 90))
+                    .moveX(begin: 24, end: 0, duration: WMotion.open, curve: WMotion.easeOut),
               ),
           ],
         );

@@ -110,7 +110,7 @@ Depends: $depends
 Recommends: pulseaudio-utils | pipewire-pulse, ffmpeg, gstreamer1.0-plugins-good, gstreamer1.0-libav
 Section: net
 Priority: optional
-Description: Team chat, meetings, docs, calendar, tasks and mail
+Description: Team chat, meetings, docs, calendar and tasks
  Wren is an open-source team app. Your team runs its own server, and
  chats are encrypted end to end.
 EOF

@@ -112,6 +112,16 @@ class MatrixAuthBackend implements AuthBackend {
   }
 
   @override
+  Stream<RecoveryKeyState> watchRecoveryKey() => rust.watchRecoveryState().quick.map(
+        (s) => switch (s) {
+          rust.RecoveryState.unknown => RecoveryKeyState.unknown,
+          rust.RecoveryState.disabled => RecoveryKeyState.disabled,
+          rust.RecoveryState.enabled => RecoveryKeyState.enabled,
+          rust.RecoveryState.incomplete => RecoveryKeyState.incomplete,
+        },
+      );
+
+  @override
   Future<String> createRecoveryKey() => _run(rust.enableRecovery);
 
   @override

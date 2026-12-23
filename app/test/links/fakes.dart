@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:wren/data/chat_repository.dart';
 import 'package:wren/features/ai/ai_service.dart';
 import 'package:wren/features/meetings/call_models.dart';
+import 'package:wren/features/search/search_index.dart';
 
 typedef Asked = ({String question, String about, List<ChatLine> lines});
 
@@ -37,7 +38,7 @@ class ScriptAi implements AiService {
       : Stream.fromIterable([for (var i = 0; i < text.length; i += 3) text.substring(i, min(i + 3, text.length))]);
 
   @override
-  Stream<String> ask(String question, {String about = '', List<ChatLine> lines = const [], List<AiTurn> history = const []}) {
+  Stream<String> ask(String question, {String about = '', List<ChatLine> lines = const [], List<AiTurn> history = const [], List<AiSource> sources = const []}) {
     asked.add((question: question, about: about, lines: lines));
     return _pieces(answer);
   }

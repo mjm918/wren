@@ -8,10 +8,10 @@ import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/controls.dart';
 import '../../widgets/icons.dart';
-import '../../widgets/motion.dart';
 import '../../widgets/surfaces.dart';
 import 'calendar_logic.dart';
 import 'calendar_look.dart';
+import 'calendar_repository.dart';
 import 'calendar_side.dart';
 import 'calendar_state.dart';
 import 'event_details.dart';
@@ -174,7 +174,7 @@ class _CalendarBodyState extends ConsumerState<_CalendarBody> {
     }
 
     void openEditor({Day? day, int? startMin, int minutes = 60, bool allDay = false}) {
-      final cal = calendars.firstWhereOrNull((c) => !hidden.contains(c.id)) ?? calendars.firstOrNull;
+      final cal = calendarForNew(calendars, hidden);
       if (cal == null) return;
       var d = day;
       var m = startMin;
@@ -198,7 +198,7 @@ class _CalendarBodyState extends ConsumerState<_CalendarBody> {
             end: allDay ? start : start.add(Duration(minutes: minutes)),
             allDay: allDay,
             people: [repo.me],
-            alertMinutes: allDay ? null : 10,
+            alertMinutes: allDay ? null : newEventAlertMinutes,
           ),
         ),
       );
@@ -209,7 +209,11 @@ class _CalendarBodyState extends ConsumerState<_CalendarBody> {
       final start = o.day.addDays(dDays).at(startMin ~/ 60, startMin % 60);
       final wasPicked = shownNow?.key == o.key;
       if (o.event.repeat == null) {
-        await repo.moveEvent(o.event, start);
+        final meetingChanged = ref.read(calendarMeetingChangedProvider);
+        final moved = await repo.moveEvent(o.event, start);
+        // The planned meeting behind this event moves with it.
+        if (moved.leadsMeeting) await meetingChanged?.call(moved);
+        if (!mounted) return;
         if (wasPicked) ref.set(selectedOccurrenceProvider, '${o.event.id}@${Day.of(start).iso}');
       } else {
         // Only this day of a repeating event moves.
@@ -418,10 +422,10 @@ class _CalendarBodyState extends ConsumerState<_CalendarBody> {
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 12, 12),
                         child: QuickAdd(
-                          calendarId: (calendars.firstWhereOrNull((c) => !hidden.contains(c.id)) ?? calendars.firstOrNull)?.id,
+                          calendarId: calendarForNew(calendars, hidden)?.id,
                           onAdded: show,
                         ),
-                      ).rise(1),
+                      ),
                       Expanded(
                         child: AnimatedSwitcher(
                           duration: const Duration(milliseconds: 220),
@@ -451,8 +455,8 @@ class _CalendarBodyState extends ConsumerState<_CalendarBody> {
                 right: 0,
                 child: panel(floating: true)
                     .animate()
-                    .fadeIn(duration: const Duration(milliseconds: 180))
-                    .moveX(begin: 24, end: 0, duration: const Duration(milliseconds: 320), curve: WMotion.easeOut),
+                    .fadeIn(duration: const Duration(milliseconds: 90))
+                    .moveX(begin: 24, end: 0, duration: WMotion.open, curve: WMotion.easeOut),
               ),
           ],
         );

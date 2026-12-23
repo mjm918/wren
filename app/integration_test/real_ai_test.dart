@@ -164,9 +164,14 @@ void main() {
     await waitFor(tester, find.descendant(of: inSettings, matching: find.text('Add key')), why: 'the AI part of Settings');
     await tester.tap(find.descendant(of: inSettings, matching: find.text('Add key')).first);
     await settle(tester, 600);
-    await tester.enterText(find.widgetWithText(TextField, 'Web address, like https://api.openai.com/v1'), ai.address);
+    await tester.tap(find.descendant(of: inSettings, matching: find.text('Provider')));
+    await settle(tester, 500);
+    await tester.tap(find.text('Other (web address)').last);
+    await settle(tester, 500);
+    await tester.enterText(find.widgetWithText(TextField, 'Web address, like https://ai.example.com/v1'), ai.address);
     await tester.enterText(find.widgetWithText(TextField, 'Key'), 'not-the-key');
-    await tester.tap(find.descendant(of: inSettings, matching: find.text('Save')).first);
+    await settle(tester, 300);
+    await tester.tap(find.descendant(of: inSettings, matching: find.text('Get models')));
     await waitFor(tester, find.text('The service said the key is wrong.'), why: 'the wrong key to be refused');
     expect(app.read(aiSetupProvider).serviceAdded, isFalse);
     expect(ai.badKeys, greaterThan(0));
@@ -179,6 +184,14 @@ void main() {
     await tester.enterText(keyBox, ai.key);
     await settle(tester, 300);
     expect(tester.widget<TextField>(keyBox).controller!.text == ai.key, isTrue, reason: 'the new key is in the box');
+    await tester.tap(find.descendant(of: inSettings, matching: find.text('Get models')));
+    await waitFor(tester, find.descendant(of: inSettings, matching: find.text('Save')), why: 'the list of models');
+    if (find.descendant(of: inSettings, matching: find.text(TestAiService.model)).evaluate().isEmpty) {
+      await tester.tap(find.descendant(of: inSettings, matching: find.text('Model')));
+      await settle(tester, 500);
+      await tester.tap(find.text(TestAiService.model).last);
+      await settle(tester, 500);
+    }
     await tester.tap(find.descendant(of: inSettings, matching: find.text('Save')).first);
     final addEnd = DateTime.now().add(const Duration(seconds: 20));
     while (!app.read(aiSetupProvider).serviceAdded) {
@@ -189,13 +202,17 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     await settle(tester, 600);
-    expect(app.read(aiSetupProvider).activeModel, TestAiService.model, reason: 'the first model of the service is picked');
+    expect(app.read(aiSetupProvider).activeModel, TestAiService.model, reason: 'the model she picked');
     expect(app.read(aiSetupProvider).activeIsLocal, isFalse);
     await tester.tap(find.bySemanticsLabel(RegExp('Close settings')).first);
     await settle(tester, 800);
 
-    step('ai 5. Nothing was sent to the service yet. She asks; the answer comes from it.');
-    expect(ai.asked, isEmpty, reason: 'adding a service sends no chat content');
+    step('ai 5. No chat was sent to the service yet. She asks; the answer comes from it.');
+    // Adding it tries the model once, with a line that has nothing to do with
+    // any chat.
+    expect(ai.asked, hasLength(1));
+    expect(ai.asked.single['messages'], [{'role': 'user', 'content': 'Reply with the single word: OK'}], reason: 'adding a service sends no chat content');
+    ai.asked.clear();
     await waitFor(tester, find.widgetWithText(TextField, 'Ask about this chat'), why: 'the Ask AI box');
     await settle(tester, 1500);
     expect(ai.asked, isEmpty, reason: 'an open chat sends nothing to an internet service by itself');

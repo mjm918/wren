@@ -242,6 +242,34 @@ impl Vault {
         }
     }
 
+    /// Forgets every secret whose name starts with `prefix`. Returns how
+    /// many were there. An empty `prefix` is refused, so a mistake can never
+    /// empty the whole vault.
+    pub fn delete_prefix(&self, prefix: &str) -> Result<usize> {
+        if prefix.is_empty() {
+            return Err(VaultError::Invalid("the start of the name is empty".into()));
+        }
+        let state = self.state();
+        let _lock = DirLock::take(&self.lock_path(), true)?;
+        let mut entries = self.load(&state)?;
+        let names: Vec<String> = entries
+            .0
+            .keys()
+            .filter(|name| name.starts_with(prefix))
+            .cloned()
+            .collect();
+        if names.is_empty() {
+            return Ok(0);
+        }
+        for name in &names {
+            if let Some(mut old) = entries.0.remove(name) {
+                old.zeroize();
+            }
+        }
+        save(&self.file_path(), &state.key, &state.account, &entries)?;
+        Ok(names.len())
+    }
+
     /// Names of all saved secrets, sorted.
     pub fn names(&self) -> Result<Vec<String>> {
         let state = self.state();

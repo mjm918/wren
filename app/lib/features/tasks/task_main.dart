@@ -149,7 +149,6 @@ class _TaskMainState extends ConsumerState<TaskMain> {
       );
     }
 
-    var step = 3;
     final body = <Widget>[
       Padding(
         padding: const EdgeInsets.fromLTRB(24, 18, 24, 14),
@@ -161,13 +160,13 @@ class _TaskMainState extends ConsumerState<TaskMain> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (list != null && !searching)
-                    InlineText(key: ValueKey('list-title-${list.id}'), text: list.name, label: 'List name', style: _bigTitle(t), onSave: (v) => repo.renameList(list, v)).rise()
+                    InlineText(key: ValueKey('list-title-${list.id}'), text: list.name, label: 'List name', style: _bigTitle(t), onSave: (v) => repo.renameList(list, v))
                   else
-                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: _bigTitle(t)).rise(),
+                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: _bigTitle(t)),
                   if (sub.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 3),
-                      child: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption).rise(1),
+                      child: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption),
                     ),
                 ],
               ),
@@ -176,7 +175,7 @@ class _TaskMainState extends ConsumerState<TaskMain> {
               const SizedBox(width: 16),
               SizedBox(
                 width: 180,
-                child: _Progress(done: page.done, total: page.total, percent: page.percent).rise(2),
+                child: _Progress(done: page.done, total: page.total, percent: page.percent),
               ),
             ],
           ],
@@ -185,12 +184,12 @@ class _TaskMainState extends ConsumerState<TaskMain> {
       if (list != null && !searching && ideas.any((i) => i.listId == list.id))
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 4),
-          child: _IdeasCard(ideas: ideas.where((i) => i.listId == list.id).toList()).rise(step++),
+          child: _IdeasCard(ideas: ideas.where((i) => i.listId == list.id).toList()),
         ),
       if (board && page != null && !searching)
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 14, 24, 0),
-          child: TaskBoard(tasks: page.visible.toList(), fresh: fresh, selectedId: widget.selectedId, onPick: widget.onPick).rise(step++),
+          child: TaskBoard(tasks: page.visible.toList(), fresh: fresh, selectedId: widget.selectedId, onPick: widget.onPick),
         )
       else
         for (final g in groups)
@@ -202,12 +201,12 @@ class _TaskMainState extends ConsumerState<TaskMain> {
                 GroupLabel(g.title, padding: const EdgeInsets.fromLTRB(10, 14, 10, 4)),
                 for (final task in g.tasks) row(task),
               ],
-            ).rise(step++),
+            ),
           ),
       if (groups.isEmpty && older.isEmpty && !(board && page != null))
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
-          child: Text(searching ? 'Try another word.' : (canAdd ? 'No tasks yet. Type one below and press Return.' : 'Nothing is done yet.'), style: t.body.copyWith(color: t.t2)).rise(step),
+          child: Text(searching ? 'Try another word.' : (canAdd ? 'No tasks yet. Type one below and press Return.' : 'Nothing is done yet.'), style: t.body.copyWith(color: t.t2)),
         ),
       if (older.isNotEmpty && !searching)
         Padding(
@@ -227,11 +226,11 @@ class _TaskMainState extends ConsumerState<TaskMain> {
                     ? const SizedBox(width: double.infinity)
                     : Padding(
                         padding: const EdgeInsets.only(top: 4),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final (i, task) in older.indexed) row(task).rise(i)]),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final task in older) row(task)]),
                       ),
               ),
             ],
-          ).rise(step),
+          ),
         ),
       const SizedBox(height: 12),
     ];
@@ -354,8 +353,10 @@ class _Progress extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(color: t.f2, borderRadius: BorderRadius.circular(2)),
             child: TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: total == 0 ? 0 : done / total),
-              duration: const Duration(milliseconds: 700),
+              // Full at once when the list opens; it only moves when a task
+              // is ticked.
+              tween: Tween(begin: total == 0 ? 0 : done / total, end: total == 0 ? 0 : done / total),
+              duration: const Duration(milliseconds: 220),
               curve: WMotion.easeOut,
               builder: (context, v, _) => FractionallySizedBox(
                 alignment: Alignment.centerLeft,
@@ -438,7 +439,7 @@ class _IdeasCard extends ConsumerWidget {
             padding: const EdgeInsets.only(right: 8),
             child: Row(
               children: [
-                const Spark(alive: true),
+                const Spark(),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text('Found in your chats and meetings', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyStrong),

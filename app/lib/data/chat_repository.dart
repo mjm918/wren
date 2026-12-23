@@ -27,6 +27,11 @@ abstract class ChatRepository {
   /// Loads older messages. False when there are no more.
   Future<bool> loadOlder(String chatId) async => false;
 
+  /// Loads older messages until the one with [messageId] is in the
+  /// timeline of [chatId], so the screen can jump to it (a search result).
+  /// False when it is not there: deleted, or it could not be reached.
+  Future<bool> loadUntil(String chatId, String messageId) async => true;
+
   /// Opens (or makes) the one-to-one chat with a person. Returns its id.
   Future<String> startChat(String userId) async => userId;
 
