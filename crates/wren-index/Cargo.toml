@@ -1,0 +1,69 @@
+[package]
+name = "wren-index"
+version = "0.1.0"
+edition = "2021"
+# The same toolchain as wren-core. tract 0.23 needs 1.91 or newer.
+rust-version = "1.96"
+description = "Private search index for the Wren team app: words and meaning, in one locked file on the device."
+license = "MIT"
+publish = false
+
+[lib]
+name = "wren_index"
+path = "src/lib.rs"
+
+[features]
+default = ["model"]
+# The real model that turns text into meaning numbers, and its download.
+# Pure Rust (tract): no ready-made C++ library to download or bundle.
+# Without this feature the crate still does everything else, and an app can
+# bring its own `Embedder`.
+model = ["dep:tract-onnx", "dep:tract-linalg", "dep:tokenizers", "dep:reqwest"]
+
+[dependencies]
+# SQLite with SQLCipher: the whole index file is encrypted, page by page.
+# The version must match the one matrix-sdk-sqlite uses (0.41), because an
+# app can link only one SQLite. The SQLCipher feature is chosen per system
+# below.
+rusqlite = { version = "0.41.1", default-features = false, features = ["cache"] }
+# Vector functions for SQLite. Pinned: newer versions are alphas.
+sqlite-vec = "=0.1.9"
+# Word and sentence borders by the Unicode rules (UAX #29). This is what
+# makes every Chinese character its own word in the word index.
+unicode-segmentation = "1"
+sha2 = "0.11"
+thiserror = "2"
+zeroize = "1.8"
+# Reads the editor's JSON of a doc (`blocks_from_editor_json`).
+serde_json = "1"
+# Dates in the context blocks for AI questions. No extra features.
+time = { version = "0.3", default-features = false, features = ["std"] }
+
+# The meaning model (feature `model`).
+tract-onnx = { version = "0.23.12", optional = true }
+# Only for its thread pool, when the app asks for more than one thread.
+tract-linalg = { version = "0.23.12", optional = true, features = ["multithread-mm"] }
+# Cuts text into the word pieces the model knows. Pinned to the 0.23 line
+# on purpose: 1.0 pulls in `ptr_hash`, which needs `colored` (MPL-2.0).
+# `fancy-regex` is the pure Rust regex backend (no C library).
+tokenizers = { version = "0.23.2", optional = true, default-features = false, features = ["fancy-regex"] }
+# The model download. The same HTTP client and TLS as the rest of Wren
+# (rustls, no OpenSSL).
+reqwest = { version = "0.13", optional = true, default-features = false, features = [
+    "rustls",
+    "blocking",
+    "system-proxy",
+] }
+
+# Apple: SQLCipher uses the system's CommonCrypto. Nothing extra to build.
+[target.'cfg(target_vendor = "apple")'.dependencies]
+rusqlite = { version = "0.41.1", default-features = false, features = ["bundled-sqlcipher"] }
+
+# Windows and Linux: SQLCipher needs OpenSSL's libcrypto. It is built from
+# source and linked in, so the app does not depend on the system's OpenSSL.
+# The build needs Perl and make (nmake on Windows). See NOTES.md.
+[target.'cfg(not(target_vendor = "apple"))'.dependencies]
+rusqlite = { version = "0.41.1", default-features = false, features = ["bundled-sqlcipher-vendored-openssl"] }
+
+[dev-dependencies]
+tempfile = "3"

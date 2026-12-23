@@ -1,0 +1,150 @@
+p001	message	#pricing	Aisyah	2026-01-12	Final decision from the pricing meeting: Starter stays free, and Team goes from RM 29 to RM 39 per user per month starting 1 February.
+p002	message	#pricing	Farid	2026-01-12	Harga pelan Team naik RM 10, tapi pelanggan lama kekal dengan harga lama sampai hujung tahun ini.
+p003	message	#pricing	美玲	2026-01-13	企业版的报价是每人每年 RM 420，超过 100 人的公司可以打八五折。
+p004	message	#pricing	Hafiz	2026-01-13	Boss kata annual plan kena bagi diskaun 20%, bukan 15%. 已经跟财务确认过了。
+p005	message	#pricing	Daniel	2026-01-14	Reminder: nonprofits and schools get 50% off the Team plan. They just need to email billing with proof of status.
+p006	message	#pricing	Siti	2026-01-15	Pelanggan dari Indonesia tanya boleh bayar dalam rupiah atau tidak. Buat masa ini kita hanya terima MYR, SGD dan USD.
+p007	message	#pricing	晓雨	2026-01-15	新加坡客户用新币结算，团队版是每人每月 S$12。
+p008	message	#pricing	Daniel	2026-01-16	Stripe fees take about 3.4% of each payment, so from the RM 39 price we keep around RM 37.67.
+p009	message	#pricing	Farid	2026-01-19	Tempoh percubaan percuma dipanjangkan daripada 14 hari kepada 30 hari untuk pelan Team.
+p010	message	#pricing	美玲	2026-01-19	免费版最多只能有 5 个成员，超过就必须升级到团队版。
+p011	message	#pricing	Aisyah	2026-01-20	The Enterprise plan includes single sign-on, audit logs and a private support channel. The minimum is 25 seats.
+p012	message	#pricing	Hafiz	2026-01-21	Customer dari Dagang Nusantara nak quotation untuk 300 seats. 我算了一下，打折之后大概是一年 RM 107,100。
+p013	message	#pricing	Priya	2026-01-22	Can we show prices without tax on the website? SST is 8% and it makes the Team plan look like RM 42.12.
+p014	message	#pricing	晓雨	2026-01-22	竞争对手上个月把价格降了 20%，我们要不要跟着调整？
+p015	message	#pricing	Siti	2026-01-23	Bil untuk Syarikat Maju Jaya tersilap caj dua kali bulan lepas. Saya sudah buat bayaran balik RM 780.
+p016	message	#pricing	Daniel	2026-01-26	Storage add-on pricing: every extra 100 GB costs RM 15 a month, on any paid plan.
+p017	message	#launch	Aisyah	2026-02-02	Launch date for version 2.0 is confirmed: Tuesday 14 March at 10 am Malaysia time.
+p018	message	#launch	Farid	2026-02-03	Tarikh pelancaran aplikasi mudah alih ditunda ke 28 April kerana Apple belum meluluskan semakan.
+p019	message	#launch	伟杰	2026-02-03	安卓版的发布日期定在五月六日，比 iOS 版晚一个星期左右。
+p020	message	#launch	美玲	2026-02-04	The press release draft is due this Friday. I will send it to Tech in Asia and SoyaCincau on Monday.
+p021	message	#launch	Hafiz	2026-02-05	Venue untuk launch event dah confirm: Common Ground Bangsar South. 场地可以容纳 120 人。
+p022	message	#launch	Daniel	2026-02-06	Beta invites go out to the first 500 people on the waitlist on 1 March.
+p023	message	#launch	晓雨	2026-02-09	发布会的直播链接会在当天早上九点发到这个群里。
+p024	message	#launch	Hafiz	2026-02-10	Video promosi untuk pelancaran akan siap minggu depan. Saya masih menyunting bahagian akhir.
+p025	message	#launch	Wei Jie	2026-02-11	Feature freeze for 2.0 is 28 February. Anything not merged by then moves to 2.1.
+p026	message	#launch	Aisyah	2026-02-12	Product Hunt launch is planned for 21 March, one week after the main launch.
+p027	message	#launch	Siti	2026-02-13	Baju T untuk hari pelancaran sudah ditempah, 150 helai, sampai pada 8 Mac.
+p028	message	#launch	美玲	2026-02-16	发布当天的客服值班表已经排好了，每班四个小时，一共三班。
+p029	message	#launch	Priya	2026-02-17	Load test before launch: we need to handle 5,000 people online at the same time. Current limit is about 3,200.
+p030	message	#launch	Farid	2026-02-18	Kalau App Store reject lagi, kita launch web dulu and mobile ikut kemudian. 大家同意吗？
+p031	message	#launch	Daniel	2026-02-19	The launch blog post is written. Title: "Wren 2.0: one app for the whole team".
+p032	message	#launch	伟杰	2026-02-20	上线前需要完成安全审计，审计公司说三月五日可以给报告。
+p033	message	#bugs	Priya	2026-02-01	Bug: the app crashes on Windows when you paste an image larger than 20 MB into a chat.
+p034	message	#bugs	Farid	2026-02-02	Ada pepijat di skrin log masuk: butang "Lupa kata laluan" tidak berfungsi langsung di Linux.
+p035	message	#bugs	晓雨	2026-02-02	搜索功能有问题：输入只有两个字的中文词，搜不到任何结果。
+p036	message	#bugs	Wei Jie	2026-02-03	Fixed in build 412: notifications were showing twice on macOS Sonoma.
+p037	message	#bugs	Hafiz	2026-02-04	Sync issue lagi... mesej hilang lepas reconnect wifi. 我怀疑是 token 过期造成的。
+p038	message	#bugs	Priya	2026-02-05	Memory leak on the call screen: memory use grows by about 50 MB per minute while sharing the screen.
+p039	message	#bugs	美玲	2026-02-06	视频通话的时候回声很严重，尤其是用蓝牙耳机的时候。
+p040	message	#bugs	Siti	2026-02-09	Fail PDF yang lebih besar daripada 100 MB gagal dimuat naik. Keluar ralat 413.
+p041	message	#bugs	Daniel	2026-02-12	Root cause of last night's outage: the database disk filled up because log rotation was turned off.
+p042	message	#bugs	Wei Jie	2026-02-13	The calendar shows events one hour early for people in Jakarta. It is a time zone bug.
+p043	message	#bugs	伟杰	2026-02-16	日历里的重复事件，删除其中一次之后全部都消失了，这个问题很严重。
+p044	message	#bugs	Priya	2026-02-17	Hotfix 1.9.3 is out. It fixes the login loop on Android 14.
+p045	message	#bugs	Farid	2026-02-18	Emoji tak keluar betul dalam notification Windows, jadi kotak kosong. 应该是字体的问题。
+p046	message	#bugs	晓雨	2026-02-19	文档里的表格复制到聊天里之后，格式全部乱掉了。
+p047	message	#bugs	Hafiz	2026-02-20	Carian dalam dokumen sangat perlahan bila dokumen ada lebih daripada 500 halaman.
+p048	message	#bugs	Wei Jie	2026-02-23	Dark mode: the text in code blocks is nearly invisible, dark grey on black.
+p049	message	#bugs	Daniel	2026-02-24	Crash report from 3 customers: the app freezes for ten seconds when opening a channel with more than 50,000 messages.
+p050	message	#bugs	Siti	2026-02-25	Pelanggan mengadu e-mel jemputan masuk ke folder spam di Gmail dan Outlook.
+p051	message	#general	Aisyah	2026-02-02	Weekly standup moves from Monday 9:30 to Tuesday 10:00, starting next week.
+p052	message	#general	Farid	2026-02-03	Mesyuarat dengan pelabur dijadualkan pada hari Khamis, pukul 3 petang di bilik mesyuarat tingkat 12.
+p053	message	#general	美玲	2026-02-04	明天下午两点的设计评审改到周五上午十一点，会议室还是 3A。
+p054	message	#general	Daniel	2026-02-05	All-hands is on the last Friday of every month at 4 pm, with pizza.
+p055	message	#general	Hafiz	2026-02-06	Retro esok pukul 4 petang, tolong isi borang dulu ya. 链接在置顶消息里。
+p056	message	#general	Aisyah	2026-02-09	Board meeting notes: runway is 14 months, and the target is to break even by the fourth quarter.
+p057	message	#general	Daniel	2026-02-10	My 1:1s with each of you are every second Wednesday. Book a slot in my calendar.
+p058	message	#general	晓雨	2026-02-11	客户演示安排在下周三，对象是大马银行的信息技术部门。
+p059	message	#general	Siti	2026-02-12	Sesi latihan untuk pasukan jualan pada 9 Mac, dari pukul 9 pagi hingga 1 tengah hari.
+p060	message	#general	Wei Jie	2026-02-13	Sprint planning takes too long. Can we cap it at 45 minutes and prepare tickets the day before?
+p061	message	#general	伟杰	2026-02-16	季度总结会定在四月二日，每个小组准备十分钟的汇报。
+p062	message	#general	Farid	2026-02-17	Mesyuarat pagi ini dibatalkan sebab Aisyah cuti sakit. Kita sambung esok.
+p063	message	#general	Priya	2026-02-18	Meeting room 3A is booked by finance all day Thursday. Use the small room next to the pantry.
+p064	message	#general	美玲	2026-02-19	Minutes from the customer call with Sunway: they want SSO, and they asked about hosting the data in Malaysia.
+p065	message	#hiring	Aisyah	2026-01-20	We made an offer to Priya for the senior backend role: RM 12,500 a month plus share options.
+p066	message	#hiring	Siti	2026-01-21	Temu duga untuk jawatan pereka UI pada hari Rabu. Calon bernama Nurul Izzah.
+p067	message	#hiring	伟杰	2026-01-22	我们还需要再招两名前端工程师，要求会 Flutter 和 Rust。
+p068	message	#hiring	Daniel	2026-01-23	The QA engineer position has 47 applicants so far, and 6 are on the shortlist.
+p069	message	#hiring	Hafiz	2026-01-26	Intern baru start 1 Julai, dia pelajar dari UTM. 请大家多多关照。
+p070	message	#hiring	Aisyah	2026-01-27	The referral bonus is now RM 3,000, paid after the new hire passes probation.
+p071	message	#hiring	美玲	2026-01-28	新来的产品经理叫陈志明，下周一正式入职。
+p072	message	#hiring	Farid	2026-01-29	Kita tidak akan mengambil pekerja baharu untuk pasukan pemasaran sehingga suku ketiga.
+p073	message	#hiring	Daniel	2026-01-30	Kumar is leaving at the end of April. His last day is the 30th.
+p074	message	#hiring	Aisyah	2026-02-02	Salary review happens every January. The budget for raises this year is 6%.
+p075	message	#hiring	晓雨	2026-02-03	面试官请注意：技术面试的题目不要再用上次那一套了，已经泄露了。
+p076	message	#hiring	Siti	2026-02-04	Calon untuk jawatan akauntan minta gaji RM 6,800, lebih tinggi daripada bajet kita iaitu RM 6,000.
+p077	message	#hiring	Wei Jie	2026-02-05	The take-home test for mobile engineers should take 3 hours at most. The current one takes a whole weekend.
+p078	message	#hiring	伟杰	2026-02-06	试用期是三个月，表现好的话可以提前转正。
+p079	message	#hiring	Hafiz	2026-02-09	Job ad untuk DevOps engineer dah naik kat LinkedIn dan JobStreet. 预算是每月 RM 9,000 到 RM 11,000。
+p080	message	#hiring	Daniel	2026-02-10	We need a customer support lead who speaks Mandarin and Malay. Remote is fine, but Malaysia time zone.
+p081	message	#support	Siti	2026-02-11	Pelanggan dari Klinik Sejahtera tak boleh log masuk sejak pagi tadi. Tiket nombor 4821.
+p082	message	#support	晓雨	2026-02-11	有客户问数据能不能导出成 Excel，目前只支持 CSV。
+p083	message	#support	Priya	2026-02-12	Support hours are 9 am to 6 pm on weekdays. Outside those hours only outages get a reply.
+p084	message	#support	Farid	2026-02-13	Ramai pengguna tanya cara tukar bahasa aplikasi. Kita patut letak tetapan bahasa di halaman pertama.
+p085	message	#support	美玲	2026-02-16	退款政策：购买后 30 天内可以全额退款，超过 30 天按剩余月份计算。
+p086	message	#support	Daniel	2026-02-17	Average first reply time last week was 2 hours 10 minutes. The goal is under 1 hour.
+p087	message	#support	Hafiz	2026-02-18	Customer nak tukar owner akaun sebab staff lama dah resign. 需要老板的书面同意才可以转。
+p088	message	#support	Siti	2026-02-19	Templat jawapan untuk soalan lazim sudah dikemas kini dalam dokumen "Jawapan Sokongan".
+p089	message	#infra	Wei Jie	2026-02-02	Our server bill for January was USD 4,870. About 60% of that is the database.
+p090	message	#infra	伟杰	2026-02-03	备份每天凌晨三点自动运行，保留最近 30 天的记录。
+p091	message	#infra	Priya	2026-02-04	We move from Postgres 15 to 17 on Sunday 22 February. Expect 20 minutes of downtime from 2 am.
+p092	message	#infra	Farid	2026-02-05	Sijil SSL untuk domain utama akan tamat tempoh pada 19 Mac. Jangan lupa perbaharui.
+p093	message	#infra	Wei Jie	2026-02-06	The staging server password was rotated today. Ask me in a direct message, do not post it here.
+p094	message	#infra	晓雨	2026-02-09	新的数据中心在新加坡，延迟比原来低了大概 40 毫秒。
+p095	message	#infra	Hafiz	2026-02-10	CI pipeline lambat gila hari ni, satu build makan masa 38 minit. 平时只要十二分钟。
+p096	message	#infra	Priya	2026-02-11	Alert: disk use on db-2 is at 91%. I added 200 GB as a short-term fix.
+p097	message	#design	美玲	2026-02-02	新的图标用了一只白色的小鸟，背景是深蓝色。
+p098	message	#design	Nurul	2026-02-03	Warna utama jenama ditukar daripada hijau kepada biru tua. Fail Figma sudah dikemas kini.
+p099	message	#design	Nurul	2026-02-04	The onboarding flow now has 3 steps instead of 7. In tests, 82% of new people finished it.
+p100	message	#design	晓雨	2026-02-05	用户反馈说字体太小了，尤其是在 13 寸的笔记本电脑上。
+p101	message	#design	Hafiz	2026-02-06	Sidebar baru nampak cantik tapi icon terlalu banyak. 能不能把不常用的收起来？
+p102	message	#design	Nurul	2026-02-09	Usability test results: 4 out of 5 people could not find where to start a video call.
+p103	message	#finance	Aisyah	2026-02-03	Revenue for January: RM 184,000, up 12% from December. Churn was 2.1%.
+p104	message	#finance	Siti	2026-02-04	Tuntutan perbelanjaan mesti dihantar sebelum 25 hari bulan setiap bulan, kalau lewat akan dibayar bulan depan.
+p105	message	#finance	美玲	2026-02-05	今年的市场推广预算是 RM 250,000，其中一半用于线上广告。
+p106	message	#finance	Daniel	2026-02-06	We closed the seed extension: USD 1.2 million from two investors in Singapore.
+p107	message	#finance	Farid	2026-02-09	Gaji bulan ini akan masuk awal, pada 24 hari bulan, sebab cuti Tahun Baru Cina.
+p108	message	#finance	晓雨	2026-02-10	办公室的租金从三月开始每个月涨 RM 1,500。
+p109	message	#office	Siti	2026-02-02	Pejabat ditutup pada 17 dan 18 Februari sempena Tahun Baru Cina.
+p110	message	#office	美玲	2026-02-03	公司年会定在三月二十日晚上七点，地点是吉隆坡的香格里拉酒店。
+p111	message	#office	Daniel	2026-02-04	The new office wifi password is on the whiteboard in the pantry. Guests use the "Wren-Guest" network.
+p112	message	#office	Hafiz	2026-02-05	Aircond kat bilik server rosak lagi. Technician datang esok pagi. 今天先开风扇顶着。
+p113	message	#office	Nurul	2026-02-06	Tempat letak kereta di tingkat B2 hanya untuk pekerja yang ada pelekat. Pelawat letak di B1.
+p114	message	#office	Priya	2026-02-09	Lunch on Friday is on the company: nasi lemak from Village Park, order by Thursday noon.
+p115	message	#office	伟杰	2026-02-10	下个月开始实行混合办公，每周二和周四必须到办公室。
+p116	message	#customers	Aisyah	2026-02-11	Sunway signed for 180 seats on the Enterprise plan. This is our biggest contract so far.
+p117	message	#customers	Farid	2026-02-12	Hospital Damai mahu ciri pengesahan dua faktor sebelum mereka tandatangan kontrak.
+p118	message	#customers	晓雨	2026-02-13	槟城的那家制造业客户决定不续约了，原因是他们觉得太贵。
+p119	message	#customers	Daniel	2026-02-16	Feedback from the pilot at Taylor's University: students love the docs, teachers want better calendar sharing.
+p120	message	#customers	Hafiz	2026-02-17	Demo dengan AirAsia semalam okay je, tapi diorang nak integration dengan SAP. 这个我们现在还做不了。
+p121	message	#engineering	Wei Jie	2026-02-02	We will rewrite the sync engine in Rust during the second quarter. The current one cannot resume after an error.
+p122	message	#engineering	Priya	2026-02-03	Code review rule: every pull request needs two approvals, and one must be from the owning team.
+p123	message	#engineering	伟杰	2026-02-04	移动端的测试覆盖率现在只有 41%，目标是年底前达到 70%。
+p124	message	#engineering	Farid	2026-02-05	API baharu untuk kalendar sudah siap didokumentasikan. Versi lama akan dimatikan pada 30 Jun.
+p125	message	#engineering	Wei Jie	2026-02-06	End-to-end encryption for group calls ships in 2.1, not 2.0. The key exchange still needs an audit.
+p126	message	#engineering	晓雨	2026-02-09	应用的安装包从 180 MB 减到了 95 MB，主要是去掉了没用的字体。
+p127	message	#engineering	Hafiz	2026-02-10	Kita guna feature flag untuk AI summary. Baru buka kepada 10% pengguna. 下周看数据再决定。
+p128	message	#engineering	Priya	2026-02-11	On-call rotation: one week each, hand-over on Mondays at 10 am. The on-call person gets RM 400 extra.
+p129	doc	Employee handbook › Leave	Aisyah	2026-01-05	Everyone gets 18 days of annual leave each year. Up to 5 unused days carry over to the next year.
+p130	doc	Buku panduan pekerja › Cuti sakit	Siti	2026-01-05	Cuti sakit ialah 14 hari setahun. Sijil doktor diperlukan untuk cuti sakit yang lebih daripada dua hari berturut-turut.
+p131	doc	员工手册 › 报销	美玲	2026-01-05	出差期间的餐费报销上限是每天 RM 80，必须保留发票。
+p132	doc	Employee handbook › Working hours	Aisyah	2026-01-05	Core hours are 10 am to 4 pm. Outside core hours, people choose their own time.
+p133	doc	Employee handbook › Equipment	Aisyah	2026-01-05	Each new person gets a laptop budget of RM 8,000 and RM 1,000 for a desk and chair at home.
+p134	doc	Buku panduan pekerja › Cuti bersalin	Siti	2026-01-05	Cuti bersalin ialah 98 hari bergaji penuh. Cuti paterniti ialah 7 hari.
+p135	doc	员工手册 › 加班	美玲	2026-01-05	周末加班可以换成补休，一天加班换一天假，需要提前得到主管批准。
+p136	doc	Launch plan 2.0 › Timeline	Aisyah	2026-02-01	Code complete on 28 February, security audit report on 5 March, release candidate on 9 March, public launch on 14 March.
+p137	doc	Launch plan 2.0 › Risks	Aisyah	2026-02-01	Biggest risk: App Store review can take up to two weeks. If the mobile app is not approved, the web and desktop apps launch alone.
+p138	doc	Launch plan 2.0 › Marketing	美玲	2026-02-01	发布前两周开始在社交媒体上预热，每天发一条功能介绍的短视频。
+p139	doc	Pelan pelancaran 2.0 › Sokongan	Siti	2026-02-01	Pada minggu pelancaran, pasukan sokongan bekerja dalam tiga syif supaya pelanggan mendapat jawapan dalam masa 30 minit.
+p140	doc	Incident report 11 February › Summary	Daniel	2026-02-12	The service was down for 47 minutes from 11:20 pm. Nobody could send messages. No data was lost.
+p141	doc	Incident report 11 February › What we change	Daniel	2026-02-12	Log rotation is now checked by an alert. Disk alerts fire at 80% instead of 95%.
+p142	doc	Engineering onboarding › Setup	Wei Jie	2026-01-08	Install Rust 1.96 and Flutter 3.41, then run scripts/setup.sh. The first build takes about 15 minutes.
+p143	doc	Engineering onboarding › Branches	Wei Jie	2026-01-08	Work on a branch named after the ticket, for example WREN-1234-fix-login. Never push straight to main.
+p144	doc	工程师入职指南 › 发布流程	伟杰	2026-01-08	每两周发布一次，周二冻结代码，周四发布正式版本。
+p145	doc	Pricing 2027 › Discounts	Aisyah	2026-01-12	Annual billing gets 20% off. Companies with more than 100 seats get a further 15% off the Enterprise price.
+p146	doc	Pricing 2027 › Pelan	Farid	2026-01-12	Pelan Starter percuma untuk sehingga 5 ahli. Pelan Team berharga RM 39 seorang sebulan. Pelan Enterprise bermula daripada 25 tempat duduk.
+p147	doc	Security policy › Passwords	Priya	2026-01-10	Every account must use two-factor sign-in. Passwords need at least 14 characters and are never shared in chat.
+p148	doc	Dasar keselamatan › Peranti	Farid	2026-01-10	Komputer riba syarikat mesti dikunci dengan kata laluan dan disulitkan. Kehilangan peranti mesti dilaporkan dalam masa 24 jam.
+p149	doc	安全政策 › 客户数据	伟杰	2026-01-10	客户数据只能存放在公司的服务器上，不能下载到个人电脑或者手机。
+p150	doc	Support playbook › Refunds	Priya	2026-01-15	Refunds over RM 2,000 need approval from the finance lead. Smaller refunds can be done by any support agent.
