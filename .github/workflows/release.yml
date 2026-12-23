@@ -124,34 +124,30 @@ jobs:
       #   APPLE_NOTARY_KEY            an App Store Connect API key (.p8 text)
       #   APPLE_NOTARY_KEY_ID         its key id
       #   APPLE_NOTARY_ISSUER         its issuer id
+      #
+      # The build runs code from many packages. So it runs first, and the keys
+      # come onto this computer only after it, for the signing alone.
+      - name: Check that the signing secrets are set
+        env:
+          SIGNED: ${{ secrets.MACOS_CERTIFICATE != '' && secrets.MACOS_CERTIFICATE_PASSWORD != '' && secrets.APPLE_NOTARY_KEY != '' && secrets.APPLE_NOTARY_KEY_ID != '' && secrets.APPLE_NOTARY_ISSUER != '' }}
+        run: |
+          if [[ "$SIGNED" != true && "$GITHUB_REPOSITORY" == mjm918/wren ]]; then
+            echo "::error::Not all five signing secrets are set. macOS would warn everyone who opens Wren, and installed copies could not update to it."
+            exit 1
+          fi
+
+      - name: Build
+        working-directory: app
+        run: flutter build macos --release --build-name="$VERSION" --build-number="$BUILD_NUMBER"
+
       - name: Load the Mac signing certificate
         env:
           CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
           CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
-          NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
-          NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
         run: |
-          missing=""
-          for name in CERTIFICATE CERTIFICATE_PASSWORD NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER; do
-            [[ -n "${!name//[[:space:]]/}" ]] || missing+=" $name"
-          done
-          if [[ -n "$missing" ]]; then
-            if [[ "$GITHUB_REPOSITORY" == mjm918/wren ]]; then
-              echo "::error::Not set in the repo's secrets:$missing. macOS would warn everyone who opens Wren, and installed copies could not update to it."
-              exit 1
-            fi
-            echo "No certificate: signing ad-hoc."
-            exit 0
-          fi
-          # A secret pasted with Enter or a space around it keeps them.
+          if [[ -z "$CERTIFICATE" ]]; then echo "No certificate: signing ad-hoc."; exit 0; fi
+          # A secret pasted with Enter or a space at its end keeps them.
           CERTIFICATE_PASSWORD="$(printf '%s' "$CERTIFICATE_PASSWORD" | sed -e 's/[[:space:]]*$//')"
-          NOTARY_KEY_ID="$(printf '%s' "$NOTARY_KEY_ID" | tr -d '[:space:]')"
-          NOTARY_ISSUER="$(printf '%s' "$NOTARY_ISSUER" | tr -d '[:space:]')"
-          if ! grep -Eqi '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' <<<"$NOTARY_ISSUER"; then
-            echo "::error::APPLE_NOTARY_ISSUER is not an Issuer ID (it looks like 69a6de8e-xxxx-xxxx-xxxx-xxxxxxxxxxxx)."
-            exit 1
-          fi
           KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
           KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
@@ -177,17 +173,28 @@ jobs:
             echo "::error::MACOS_CERTIFICATE holds no Developer ID Application certificate."
             exit 1
           fi
-          printf '%s\n' "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
-          {
-            echo "MAC_SIGN_IDENTITY=$IDENTITY"
-            echo "MAC_SIGN_KEYCHAIN=$KEYCHAIN"
-            echo "NOTARY_KEY_FILE=$RUNNER_TEMP/notary.p8"
-            echo "NOTARY_KEY_ID=$NOTARY_KEY_ID"
-            echo "NOTARY_ISSUER=$NOTARY_ISSUER"
-          } >> "$GITHUB_ENV"
+          echo "MAC_SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          echo "MAC_SIGN_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
 
-      - name: Build, sign, have Apple check it, and pack
-        run: scripts/package-macos.sh "$VERSION" "$BUILD_NUMBER"
+      - name: Sign, have Apple check it, and pack
+        env:
+          WREN_SKIP_BUILD: "1"
+          NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
+        run: |
+          if [[ -n "$NOTARY_KEY" ]]; then
+            NOTARY_KEY_ID="$(printf '%s' "$NOTARY_KEY_ID" | tr -d '[:space:]')"
+            NOTARY_ISSUER="$(printf '%s' "$NOTARY_ISSUER" | tr -d '[:space:]')"
+            if ! grep -Eqi '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' <<<"$NOTARY_ISSUER"; then
+              echo "::error::APPLE_NOTARY_ISSUER is not an Issuer ID (it looks like 69a6de8e-xxxx-xxxx-xxxx-xxxxxxxxxxxx)."
+              exit 1
+            fi
+            export NOTARY_KEY_FILE="$RUNNER_TEMP/notary.p8"
+            (umask 077; printf '%s\n' "$NOTARY_KEY" > "$NOTARY_KEY_FILE")
+          fi
+          unset NOTARY_KEY
+          scripts/package-macos.sh "$VERSION" "$BUILD_NUMBER"
 
       - name: Remove the signing keys
         if: always()
