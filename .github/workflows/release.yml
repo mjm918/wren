@@ -42,8 +42,6 @@ env:
   FLUTTER_VERSION: "3.41.6"
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
-  # The name of the Mac signing certificate (see scripts/make-signing-cert.sh).
-  MAC_CERT_NAME: Wren Release
 
 jobs:
   draft:
@@ -115,38 +113,87 @@ jobs:
           workspaces: app/rust
           key: release-macos
 
-      # macOS remembers what an app may do (microphone, camera, screen) by
-      # who signed it. Signed with the same certificate every time, Wren keeps
-      # those permissions when it is updated. Without the secrets (a fork)
-      # the app is signed ad-hoc.
+      # Signed with Apple's Developer ID certificate, and checked by Apple
+      # (notarized), so the app opens with no warning. macOS also remembers
+      # what an app may do (microphone, camera, screen) by who signed it, and
+      # installed copies only update to an app of the same signer.
+      # A fork has no secrets: there the app is signed ad-hoc.
+      #
+      #   MACOS_CERTIFICATE           the Developer ID Application .p12, in base64
+      #   MACOS_CERTIFICATE_PASSWORD  its password
+      #   APPLE_NOTARY_KEY            an App Store Connect API key (.p8 text)
+      #   APPLE_NOTARY_KEY_ID         its key id
+      #   APPLE_NOTARY_ISSUER         its issuer id
       - name: Load the Mac signing certificate
         env:
-          P12: ${{ secrets.SIGNING_CERTIFICATE_P12 }}
-          P12_PASSWORD: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
+          CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
         run: |
-          if [[ -z "$P12" ]]; then echo "No certificate: signing ad-hoc."; exit 0; fi
+          missing=""
+          for name in CERTIFICATE CERTIFICATE_PASSWORD NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER; do
+            [[ -n "${!name//[[:space:]]/}" ]] || missing+=" $name"
+          done
+          if [[ -n "$missing" ]]; then
+            if [[ "$GITHUB_REPOSITORY" == mjm918/wren ]]; then
+              echo "::error::Not set in the repo's secrets:$missing. macOS would warn everyone who opens Wren, and installed copies could not update to it."
+              exit 1
+            fi
+            echo "No certificate: signing ad-hoc."
+            exit 0
+          fi
+          # A secret pasted with Enter or a space around it keeps them.
+          CERTIFICATE_PASSWORD="$(printf '%s' "$CERTIFICATE_PASSWORD" | sed -e 's/[[:space:]]*$//')"
+          NOTARY_KEY_ID="$(printf '%s' "$NOTARY_KEY_ID" | tr -d '[:space:]')"
+          NOTARY_ISSUER="$(printf '%s' "$NOTARY_ISSUER" | tr -d '[:space:]')"
+          if ! grep -Eqi '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' <<<"$NOTARY_ISSUER"; then
+            echo "::error::APPLE_NOTARY_ISSUER is not an Issuer ID (it looks like 69a6de8e-xxxx-xxxx-xxxx-xxxxxxxxxxxx)."
+            exit 1
+          fi
           KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
           KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           security set-keychain-settings -lut 21600 "$KEYCHAIN"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          echo "$P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"
-          security import "$RUNNER_TEMP/signing.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
-          # codesign finds an identity only in keychains on the search list.
-          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
-          rm "$RUNNER_TEMP/signing.p12"
-          # Shows the certificate's name and fingerprint (nothing secret).
-          security find-identity -p codesigning "$KEYCHAIN"
-          if ! security find-identity -p codesigning "$KEYCHAIN" | grep -q "\"$MAC_CERT_NAME\""; then
-            echo "::error::The certificate in the secrets is not named \"$MAC_CERT_NAME\"."
+          printf '%s' "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          if ! security import "$RUNNER_TEMP/signing.p12" -k "$KEYCHAIN" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign; then
+            rm -f "$RUNNER_TEMP/signing.p12"
+            echo "::error::The .p12 in MACOS_CERTIFICATE did not open with MACOS_CERTIFICATE_PASSWORD."
             exit 1
           fi
-          echo "MAC_SIGN_IDENTITY=$MAC_CERT_NAME" >> "$GITHUB_ENV"
-          echo "MAC_SIGN_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+          rm "$RUNNER_TEMP/signing.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          # Apple's middle certificates, so the signature reaches Apple's root.
+          for ca in DeveloperIDCA DeveloperIDG2CA; do
+            curl -fsSL "https://www.apple.com/certificateauthority/$ca.cer" -o "$RUNNER_TEMP/$ca.cer"
+            security import "$RUNNER_TEMP/$ca.cer" -k "$KEYCHAIN" > /dev/null || true
+          done
+          # codesign finds an identity only in keychains on the search list.
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | sed -n 's/.*"\(Developer ID Application: .*\)"$/\1/p' | head -n 1)"
+          if [[ -z "$IDENTITY" ]]; then
+            echo "::error::MACOS_CERTIFICATE holds no Developer ID Application certificate."
+            exit 1
+          fi
+          printf '%s\n' "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
+          {
+            echo "MAC_SIGN_IDENTITY=$IDENTITY"
+            echo "MAC_SIGN_KEYCHAIN=$KEYCHAIN"
+            echo "NOTARY_KEY_FILE=$RUNNER_TEMP/notary.p8"
+            echo "NOTARY_KEY_ID=$NOTARY_KEY_ID"
+            echo "NOTARY_ISSUER=$NOTARY_ISSUER"
+          } >> "$GITHUB_ENV"
 
-      - name: Build, sign and pack
+      - name: Build, sign, have Apple check it, and pack
         run: scripts/package-macos.sh "$VERSION" "$BUILD_NUMBER"
+
+      - name: Remove the signing keys
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/notary.p8"
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
 
       - name: Add the files to the release
         run: gh release upload "$TAG" "dist/Wren-$VERSION.dmg" "dist/Wren-$VERSION-mac.zip" --clobber
@@ -302,8 +349,9 @@ jobs:
           merge-multiple: true
 
       # wren-update.json tells installed copies of Wren about this release and
-      # lets them update themselves. It is signed with the Mac signing key, the
-      # same one the app checks it with (app/lib/updates/update_key.dart).
+      # lets them update themselves. It is signed with Wren's own update key
+      # (scripts/make-signing-cert.sh), the one the app checks it with
+      # (app/lib/updates/update_key.dart). That is not Apple's certificate.
       - name: Add the signed update file
         env:
           P12: ${{ secrets.SIGNING_CERTIFICATE_P12 }}

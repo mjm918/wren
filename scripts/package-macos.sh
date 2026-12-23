@@ -12,14 +12,18 @@
 #   build number  defaults to $BUILD_NUMBER, then 1
 #
 # Settings (environment):
-#   MAC_SIGN_IDENTITY   name of the signing certificate, for example
-#                       "Wren Release". Empty: sign ad-hoc (fine on your own
-#                       Mac, but macOS forgets the app's permissions on each
-#                       update).
+#   MAC_SIGN_IDENTITY   name of the signing certificate. Releases use Apple's
+#                       "Developer ID Application: …". Empty: sign ad-hoc
+#                       (fine on your own Mac, but macOS forgets the app's
+#                       permissions on each update).
 #   MAC_SIGN_KEYCHAIN   keychain file that holds that certificate. Optional;
 #                       CI uses a temporary keychain. It must be unlocked
 #                       (security unlock-keychain), or macOS asks for its
 #                       password in a window.
+#   NOTARY_KEY_FILE, NOTARY_KEY_ID, NOTARY_ISSUER
+#                       an App Store Connect API key (.p8 file, its id, its
+#                       issuer id). With these Apple checks the app and the
+#                       dmg ("notarizing"), so they open with no warning.
 #   WREN_SKIP_BUILD=1   use the app that is already built.
 #   WREN_DMG_LAYOUT=0   skip placing the icons in the dmg window (that step
 #                       asks Finder, which may show a permission prompt on
@@ -30,8 +34,8 @@
 #                       Flutter 3.41: its lipo refuses the check Flutter runs
 #                       on a two-chip (Intel and Apple silicon) build.
 #
-# Only tools that come with macOS are used: hdiutil, ditto, codesign,
-# osascript. No Apple developer account is needed (and no notarization).
+# Only tools that come with macOS and Xcode are used. An Apple developer
+# account is needed only for a build that opens with no warning.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -42,6 +46,7 @@ VERSION="${1:-$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' "$APP_DIR/pubspec.
 BUILD="${2:-${BUILD_NUMBER:-1}}"
 IDENTITY="${MAC_SIGN_IDENTITY:-}"
 KEYCHAIN="${MAC_SIGN_KEYCHAIN:-}"
+NOTARY_KEY_FILE="${NOTARY_KEY_FILE:-}"
 APP_NAME="Wren"
 
 if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -50,6 +55,38 @@ if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
 fi
 
 say() { printf '\n==> %s\n' "$*"; }
+
+if [[ -n "$NOTARY_KEY_FILE" && "$IDENTITY" != "Developer ID Application:"* ]]; then
+  echo "error: Apple only checks apps signed with a \"Developer ID Application\" certificate" >&2
+  exit 1
+fi
+
+# Sends a file to Apple, waits for the answer, and stops if it is not a yes.
+notarize() {
+  local answer id status
+  local key=(--key "$NOTARY_KEY_FILE" --key-id "${NOTARY_KEY_ID:?}" --issuer "${NOTARY_ISSUER:?}")
+  say "Asking Apple to check $(basename "$1")"
+  answer="$(xcrun notarytool submit "$1" "${key[@]}" --wait --timeout 40m --output-format json)" || true
+  echo "$answer"
+  status="$(plutil -extract status raw -o - - <<<"$answer" 2>/dev/null || true)"
+  if [[ "$status" != "Accepted" ]]; then
+    id="$(plutil -extract id raw -o - - <<<"$answer" 2>/dev/null || true)"
+    [[ -n "$id" ]] && { xcrun notarytool log "$id" "${key[@]}" || true; }
+    echo "error: Apple did not accept $(basename "$1")" >&2
+    return 1
+  fi
+}
+
+# Puts Apple's answer on the file itself, so it opens with no warning even
+# offline. Apple's server drops the line now and then, so a few tries.
+staple() {
+  local try
+  for try in 1 2 3 4 5; do
+    xcrun stapler staple "$1" && return 0
+    sleep $(( try * 20 ))
+  done
+  return 1
+}
 
 # ---------------------------------------------------------------- build
 if [[ "${WREN_SKIP_BUILD:-0}" != "1" ]]; then
@@ -83,10 +120,16 @@ ditto --norsrc --noextattr --noacl "$BUILT" "$APP"
 # signed it. Signed with the same certificate every time, Wren keeps those
 # permissions when it is updated.
 #
-# No hardened runtime: that needs an Apple-issued certificate to load the
-# app's own libraries. Gatekeeper still asks before the first open, because
-# the certificate is not from Apple.
-sign_args=(--force --timestamp=none)
+# With Apple's certificate: the "hardened runtime" and a signed time, both
+# needed for Apple's check. Other certificates cannot use that runtime (the
+# app could not load its own libraries).
+if [[ "$IDENTITY" == "Developer ID Application:"* ]]; then
+  time_args=(--timestamp)
+  sign_args=(--force --timestamp --options runtime)
+else
+  time_args=(--timestamp=none)
+  sign_args=(--force --timestamp=none)
+fi
 if [[ -n "$IDENTITY" ]]; then
   sign_args+=(--sign "$IDENTITY")
   [[ -n "$KEYCHAIN" ]] && sign_args+=(--keychain "$KEYCHAIN")
@@ -118,6 +161,17 @@ echo "$requirement" | sed -n 's/^designated => /designated requirement: /p'
 if [[ -n "$IDENTITY" ]] && ! grep -q "certificate leaf" <<<"$requirement"; then
   echo "error: the app is not signed with the certificate \"$IDENTITY\"" >&2
   exit 1
+fi
+
+# ---------------------------------------------------------------- notarize
+# Before the zip is made: the zip is what installed copies update to, and
+# Apple's answer goes on the app inside it.
+if [[ -n "$NOTARY_KEY_FILE" ]]; then
+  ditto -c -k --keepParent "$APP" "$WORK/notarize.zip"
+  notarize "$WORK/notarize.zip"
+  rm "$WORK/notarize.zip"
+  staple "$APP"
+  spctl --assess --type execute --verbose=2 "$APP"
 fi
 
 # ---------------------------------------------------------------- zip
@@ -202,11 +256,17 @@ MOUNT=""
 
 retry compress_dmg
 if [[ -n "$IDENTITY" ]]; then
-  dmg_args=(--force --timestamp=none --sign "$IDENTITY")
+  dmg_args=(--force "${time_args[@]}" --sign "$IDENTITY")
   [[ -n "$KEYCHAIN" ]] && dmg_args+=(--keychain "$KEYCHAIN")
   codesign "${dmg_args[@]}" "$DMG"
 fi
 hdiutil verify -quiet "$DMG"
+if [[ -n "$NOTARY_KEY_FILE" ]]; then
+  notarize "$DMG"
+  # The app inside already has Apple's answer on it, so this one is a bonus.
+  staple "$DMG" || echo "note: Apple's answer could not be put on the dmg."
+  spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+fi
 
 say "Done"
 ls -lh "$DMG" "$ZIP"

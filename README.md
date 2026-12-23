@@ -117,15 +117,13 @@ comes out every time the code changes.
 | Windows | `Wren-…-windows-x64-setup.exe` |
 | Linux | `Wren-…-linux-x64.AppImage`, or `.deb` for Ubuntu and Debian (`arm64` files for ARM) |
 
-The apps are not signed with paid certificates, so your system asks before the
-first open:
+The first time you open it:
 
-- **Mac:** open the app once and close the warning. Then go to
-  System Settings → Privacy & Security and click **Open Anyway**.
-  Or run this once in Terminal:
-  `xattr -dr com.apple.quarantine /Applications/Wren.app`
-- **Windows:** on the blue "Windows protected your PC" box, click
-  **More info**, then **Run anyway**.
+- **Mac:** nothing special. Wren is signed with an Apple certificate and
+  checked by Apple.
+- **Windows:** Wren has no paid Windows certificate, so Windows asks. On the
+  blue "Windows protected your PC" box, click **More info**, then
+  **Run anyway**.
 - **Linux (AppImage):** make the file runnable first:
   `chmod +x Wren-*.AppImage`
 

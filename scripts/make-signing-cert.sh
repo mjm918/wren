@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Makes the self-signed certificate that signs the Mac app of every release,
-# and prints what to put in the GitHub repo secrets.
+# Makes the key that signs the update file of every release
+# (wren-update.json), and prints what to put in the GitHub repo secrets.
+# Up to 0.2.0 it signed the Mac app too. That has Apple's certificate now.
 #
 # Run it ONCE for the project, on your own Mac:
 #
@@ -11,15 +12,14 @@
 #   --out <folder>          where the files go (default: ./wren-signing-cert)
 #   --years 20              how long it is valid
 #
-# Why: macOS remembers what an app may use (microphone, camera, screen) by
-# who signed it. With the same certificate on every release, people keep
-# those permissions when they update. This is not an Apple certificate (no
-# paid account needed), so macOS still asks once before the first open.
+# Why: installed copies of Wren only believe an update file signed with this
+# key (app/lib/updates/update_key.dart holds the public half). It is not an
+# Apple certificate, so no paid account is needed for it.
 #
 # The private key must stay secret. Put the two values in the repo secrets,
 # keep one copy of the .p12 file and its password somewhere safe and offline
-# (a password manager), and delete the folder. If the key is ever lost, a new
-# certificate works, but everyone has to allow the permissions once more.
+# (a password manager), and delete the folder. If the key is ever lost,
+# everyone has to download the next version by hand once.
 #
 # Uses only openssl (comes with macOS) and base64. Nothing is added to your
 # keychain.

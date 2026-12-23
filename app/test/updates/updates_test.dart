@@ -138,8 +138,9 @@ void main() {
   });
 
   test('each computer picks its own file', () {
-    expect(platformKey(Abi.macosArm64), 'macos');
-    expect(platformKey(Abi.macosX64), 'macos');
+    // Copies up to 0.2.0 look for "macos". They cannot take this app.
+    expect(platformKey(Abi.macosArm64), 'macos-apple');
+    expect(platformKey(Abi.macosX64), 'macos-apple');
     expect(platformKey(Abi.windowsX64), 'windows-x64');
     expect(platformKey(Abi.windowsArm64), 'windows-x64');
     expect(platformKey(Abi.linuxX64), 'linux-x64');

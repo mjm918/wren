@@ -73,8 +73,9 @@ class MacInstaller implements UpdateInstaller {
 
   int get _pid => pid == 0 ? _ownPid : pid;
 
-  /// The running app's designated requirement, for example
-  /// `identifier "com.wren.desktop" and certificate leaf = H"b4fa…"`.
+  /// The running app's designated requirement: Wren, from the same Apple
+  /// developer team. For example `identifier "com.wren.desktop" and anchor
+  /// apple generic and … certificate leaf[subject.OU] = …`.
   Future<String?> _requirement(String app) async {
     final r = await Process.run('codesign', ['-d', '-r-', app]);
     final out = '${r.stdout}\n${r.stderr}';

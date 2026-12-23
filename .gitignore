@@ -13,6 +13,7 @@
 
 # Signing certificates (see scripts/make-signing-cert.sh)
 *.p12
+*.p8
 SIGNING_CERTIFICATE_*.txt
 
 # Editors and the Mac

@@ -57,7 +57,10 @@ def sha256_of(name):
 
 assets = {a["name"]: a for a in json.load(open(release))["assets"]}
 wanted = {
-    "macos": f"Wren-{version}-mac.zip",
+    # Named "macos" up to 0.2.0. Those copies were signed with another
+    # certificate and cannot take this app, so they must not find it here:
+    # they show the download page instead.
+    "macos-apple": f"Wren-{version}-mac.zip",
     "windows-x64": f"Wren-{version}-windows-x64-setup.exe",
     "linux-x64": f"Wren-{version}-linux-x64.AppImage",
     "linux-arm64": f"Wren-{version}-linux-arm64.AppImage",

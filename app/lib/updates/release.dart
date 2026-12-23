@@ -68,7 +68,8 @@ int compareVersions(String a, String b) {
 /// Which file of a release this computer needs, or null if none fits.
 String? platformKey([Abi? abi]) {
   final a = abi ?? Abi.current();
-  if (a == Abi.macosArm64 || a == Abi.macosX64) return 'macos';
+  // The app signed with Apple's certificate. Up to 0.2.0 it was "macos".
+  if (a == Abi.macosArm64 || a == Abi.macosX64) return 'macos-apple';
   // Windows on Arm runs the x64 build.
   if (a == Abi.windowsX64 || a == Abi.windowsArm64) return 'windows-x64';
   if (a == Abi.linuxX64) return 'linux-x64';
