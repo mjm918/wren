@@ -25,6 +25,12 @@ class SearchChats extends DemoChatRepository {
   /// Messages that are gone: [loadUntil] does not find them.
   final gone = <String>{};
 
+  /// Every chat whose long list was let go with [shortAgain].
+  final shortened = <String>[];
+
+  /// Every chat whose messages were asked for, in order.
+  final watched = <String>[];
+
   static final _design = <TimelineEntry>[
     const DayEntry('Yesterday'),
     MessageEntry(_m('d1', 'ravi', 'Ravi Patel', '16:05', 'New icons are in the folder. The pricing table needs a wider column.')),
@@ -47,17 +53,26 @@ class SearchChats extends DemoChatRepository {
   ];
 
   @override
-  Stream<List<TimelineEntry>> watchTimeline(String chatId) => switch (chatId) {
-        'design' => Stream.value(_design),
-        'mei' => Stream.value(_mei),
-        'weekly' => Stream.value(_weekly),
-        _ => super.watchTimeline(chatId),
-      };
+  Stream<List<TimelineEntry>> watchTimeline(String chatId) {
+    watched.add(chatId);
+    return switch (chatId) {
+      'design' => Stream.value(_design),
+      'mei' => Stream.value(_mei),
+      'weekly' => Stream.value(_weekly),
+      _ => super.watchTimeline(chatId),
+    };
+  }
 
   @override
   Future<bool> loadUntil(String chatId, String messageId) async {
     loaded.add('$chatId $messageId');
     return !gone.contains(messageId);
+  }
+
+  @override
+  Future<bool> shortAgain(String chatId) async {
+    shortened.add(chatId);
+    return true;
   }
 }
 
@@ -70,6 +85,9 @@ class WatchedIndex extends DemoSearchIndex {
 
   /// Every search that reached the index.
   final searches = <SearchQuery>[];
+
+  /// Every question the AI got its texts for, with the boxes that were set.
+  final asks = <SearchQuery>[];
 
   /// When set, a search waits this long before it answers.
   Duration? slow;
@@ -84,6 +102,12 @@ class WatchedIndex extends DemoSearchIndex {
     if (wait != null) await Future<void>.delayed(wait);
     if (broken) throw StateError('the index is broken');
     return super.search(query);
+  }
+
+  @override
+  Future<List<AiSource>> sourcesFor(SearchQuery query) {
+    asks.add(query);
+    return super.sourcesFor(query);
   }
 
   @override

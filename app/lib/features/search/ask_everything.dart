@@ -34,8 +34,9 @@ class AskEverythingController extends Notifier<AiChatState> {
     return const AiChatState();
   }
 
-  /// With [sourceIds] the answer comes only from those chats or docs.
-  Future<void> ask(String question, {List<String> sourceIds = const []}) async {
+  /// With [within] the answer comes only from what that search may find:
+  /// its chats and docs, people, time and kind. (Its text is not used.)
+  Future<void> ask(String question, {SearchQuery? within}) async {
     final q = question.trim();
     final ai = ref.read(aiServiceProvider);
     final index = ref.read(searchIndexProvider);
@@ -48,7 +49,16 @@ class AskEverythingController extends Notifier<AiChatState> {
 
     final List<AiSource> sources;
     try {
-      sources = await index.sourcesFor(q, sourceIds: sourceIds);
+      sources = await index.sourcesFor(
+        SearchQuery(
+          q,
+          kinds: within?.kinds ?? const {},
+          sourceIds: within?.sourceIds ?? const [],
+          personIds: within?.personIds ?? const [],
+          from: within?.from,
+          to: within?.to,
+        ),
+      );
     } on Object {
       if (ref.mounted && round == _round) state = AiChatState(turns: [...history, mine], error: 'Search did not work. Try again.');
       return;

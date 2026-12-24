@@ -45,6 +45,8 @@ Future<bool> openFound(BuildContext context, Found found) async {
       app.read(chatJumpProvider.notifier).set(ChatJump(found.sourceId, found.anchor));
       app.read(selectedChatProvider.notifier).set(found.sourceId);
       app.read(sectionProvider.notifier).set(Section.messenger);
+      // The jump may have loaded a lot of old messages: they go when the person leaves this chat.
+      app.read(longChatsProvider.notifier).add(found.sourceId);
       return true;
 
     case FoundKind.doc:

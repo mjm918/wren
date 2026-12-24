@@ -289,9 +289,16 @@ pub fn message_context(text: &str, replied_to: Option<&str>, previous: Option<&s
         .filter(|t| !t.is_empty())
         .or(previous.map(str::trim).filter(|t| !t.is_empty()));
     match context {
-        Some(context) => text::head(context, CONTEXT_WORDS),
+        Some(context) => borrowed(context),
         None => String::new(),
     }
+}
+
+/// What a short message keeps of the text it answers: its first
+/// [`CONTEXT_WORDS`] words. The index uses the same cut to find that text
+/// again when the message it came from is removed or edited.
+pub(crate) fn borrowed(text: &str) -> String {
+    text::head(text, CONTEXT_WORDS)
 }
 
 #[cfg(test)]

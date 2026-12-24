@@ -889,8 +889,13 @@ async fn s08_docs_meaning_and_sources_for_ai() {
         // Sources for Ask AI: numbered from 1, each with where it is from.
         let sources = t(
             "sources",
-            b.core
-                .search_sources(&format!("{tag} when does the office close"), vec![], 480),
+            b.core.search_sources(
+                SearchQuery {
+                    text: format!("{tag} when does the office close"),
+                    ..SearchQuery::default()
+                },
+                480,
+            ),
         )
         .await
         .unwrap();
@@ -916,7 +921,14 @@ async fn s08_docs_meaning_and_sources_for_ai() {
         // Only from the doc.
         let from_doc = t(
             "sources from the doc",
-            b.core.search_sources(&tag, vec![doc_id.clone()], 0),
+            b.core.search_sources(
+                SearchQuery {
+                    text: tag.clone(),
+                    source_ids: vec![doc_id.clone()],
+                    ..SearchQuery::default()
+                },
+                0,
+            ),
         )
         .await
         .unwrap();
@@ -1040,11 +1052,31 @@ async fn s09_off_deletes_the_index_and_sign_out_leaves_nothing() {
         tokio::time::sleep(Duration::from_millis(500)).await;
         assert_eq!(index_files(b.dir.path()), Vec::<String>::new());
 
-        // On: it is built again from the chats.
+        // On: it is built again from the chats, with a new key. (The app
+        // forgot the old one when search was turned off.)
+        assert!(!core.search_is_on());
+        assert!(core.search_new_key(vec![1, 2, 3]).await.is_err());
+        let new_key = random_bytes(32);
+        t("new key", core.search_new_key(new_key.clone()))
+            .await
+            .unwrap();
         t("on", core.search_set_on(true)).await.unwrap();
         let on = all_read(&core).await;
-        assert!(on.on);
+        assert!(on.on && core.search_is_on());
         find_until(&core, &tag, "both messages", |h| h.len() == 2).await;
+        // The file is locked with the new key, not with the old one.
+        let search_dir = b.dir.path().join("search");
+        let with = |key: &[u8]| {
+            let key: [u8; 32] = key.try_into().unwrap();
+            wren_index::Index::open(&search_dir, &key).map(|_| ())
+        };
+        assert!(with(&new_key).is_ok(), "the new key opens the file");
+        assert!(with(&key).is_err(), "the old key does not");
+        // While search is on the key stays: the same one is fine.
+        assert!(core.search_new_key(key.clone()).await.is_err());
+        t("the same key", core.search_new_key(new_key.clone()))
+            .await
+            .unwrap();
 
         // Rebuild: thrown away and read again.
         t("rebuild", core.search_rebuild()).await.unwrap();
@@ -2186,6 +2218,57 @@ async fn s18_after_a_jump_the_chat_opens_short_again() {
         assert!(t("load until", b.core.load_until(&room_id, &first))
             .await
             .unwrap());
+
+        // The app keeps watching a chat after the person went elsewhere,
+        // so it says when they leave a chat they jumped in: the long list
+        // is let go though it is watched, the streams end, and the next
+        // one is short.
+        b_timeline
+            .wait_latest("the first message again", |entries| {
+                find_event(entries, &first).map(|_| ())
+            })
+            .await;
+        let mut watched = t("watch", b.core.watch_timeline(&room_id))
+            .await
+            .unwrap();
+        assert!(t("shorten", b.core.shorten_timeline(&room_id))
+            .await
+            .unwrap());
+        let ended = tokio::time::timeout(Duration::from_secs(10), async {
+            while watched.next().await.is_some() {}
+        })
+        .await;
+        assert!(ended.is_ok(), "the stream of a timeline that was let go ends");
+        // Not long any more: nothing to do.
+        assert!(!t("shorten again", b.core.shorten_timeline(&room_id))
+            .await
+            .unwrap());
+        drop(b_timeline);
+        let mut b_timeline = timeline_of(&b, &room_id).await;
+        b_timeline
+            .wait_latest("the newest message, a third time", |entries| {
+                find_text(entries, &format!("{news} now")).map(|_| ())
+            })
+            .await;
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let third = b_timeline.latest().unwrap();
+        let third_count = messages(&third).len();
+        assert!(
+            third_count < 200,
+            "the chat still holds {third_count} messages after it was let go"
+        );
+        assert!(find_event(&third, &first).is_none());
+        // A stream of the new timeline lives on, and new messages arrive.
+        assert!(!t("shorten a short one", b.core.shorten_timeline(&room_id))
+            .await
+            .unwrap());
+        let more = word("more");
+        send_and_wait(&a, &mut a_timeline, &room_id, &format!("{more} now")).await;
+        b_timeline
+            .wait_latest("one more message", |entries| {
+                find_text(entries, &format!("{more} now")).map(|_| ())
+            })
+            .await;
     })
     .await;
 }

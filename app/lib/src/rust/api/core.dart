@@ -156,6 +156,13 @@ Future<bool> loadUntil({required String roomId, required String messageId}) =>
       messageId: messageId,
     );
 
+/// Lets the older messages go that `load_until` loaded into a chat. Call it
+/// when the person leaves that chat. True: the chat was long; its
+/// `watch_timeline` streams have ended, so watch again for the short list.
+/// False: nothing to do.
+Future<bool> shortenTimeline({required String roomId}) =>
+    RustLib.instance.api.crateApiCoreShortenTimeline(roomId: roomId);
+
 Future<void> sendText({required String roomId, required String body}) =>
     RustLib.instance.api.crateApiCoreSendText(roomId: roomId, body: body);
 

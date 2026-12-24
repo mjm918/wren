@@ -894,6 +894,44 @@ pub(crate) fn remove(tx: &Transaction<'_>, n: i64) -> Result<()> {
     Ok(())
 }
 
+/// Takes `text` out of every chat message of the room `source` that kept
+/// its start as context (a short answer keeps the start of the message it
+/// answers, see [`message_context`](crate::message_context)). Their
+/// meaning numbers go too and are made again without it. Called when
+/// `text` is removed for good or replaced by an edit, so that nothing of
+/// it stays in the file. Gives back how many messages were changed.
+pub(crate) fn forget_context(tx: &Transaction<'_>, source: i64, text: &str) -> Result<usize> {
+    let head = crate::chunk::borrowed(text);
+    if head.is_empty() {
+        return Ok(0);
+    }
+    // Written so that the small index `piece_context` is used.
+    let rows: Vec<(i64, String)> = tx
+        .prepare_cached(
+            "SELECT n, text FROM piece
+             WHERE source = ?1 AND context = ?2 AND kind = 0 AND context != ''",
+        )?
+        .query_map(params![source, head], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (n, own_text) in &rows {
+        let bare = Piece {
+            text: own_text.clone(),
+            ..Piece::default()
+        };
+        let state = if own_text.trim().is_empty() {
+            NOTHING
+        } else {
+            WAITING
+        };
+        tx.prepare_cached("UPDATE piece SET context = '', stamp = ?1, state = ?2 WHERE n = ?3")?
+            .execute(params![stamp_of(&bare), state, n])?;
+        let (first, last) = vector_ids(*n);
+        tx.prepare_cached("DELETE FROM vector WHERE id BETWEEN ?1 AND ?2")?
+            .execute([first, last])?;
+    }
+    Ok(rows.len())
+}
+
 /// Removes rooms, docs and people that no piece points at any more, so
 /// no name stays behind after its last piece is gone.
 pub(crate) fn tidy(tx: &Transaction<'_>) -> Result<()> {

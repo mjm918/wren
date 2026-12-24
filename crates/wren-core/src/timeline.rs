@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use futures::{stream, StreamExt};
+use futures::{future::BoxFuture, stream, FutureExt, StreamExt};
 use matrix_sdk::{
     room::{edit::EditedContent, Receipts},
     ruma::{
@@ -26,7 +26,7 @@ use matrix_sdk_ui::{
         TimelineReadReceiptTracking,
     },
 };
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 
 use crate::{
     app_events::is_app_redaction_reason,
@@ -64,6 +64,9 @@ pub(crate) struct TimelineUse {
     watchers: HashMap<OwnedRoomId, usize>,
     /// Rooms whose timeline a jump made long.
     long: HashSet<OwnedRoomId>,
+    /// Ends the streams of a room: they live until this is dropped. One
+    /// per timeline of a room, so streams of the next timeline go on.
+    stops: HashMap<OwnedRoomId, watch::Sender<()>>,
 }
 
 impl TimelineUse {
@@ -92,9 +95,24 @@ impl TimelineUse {
         self.long.contains(room_id) && !self.watchers.contains_key(room_id)
     }
 
-    /// The timeline was let go.
+    /// The timeline was let go. Streams that still watch it end.
     fn let_go(&mut self, room_id: &RoomId) {
         self.long.remove(room_id);
+        self.stops.remove(room_id);
+    }
+
+    /// Done when the timeline this room has now is let go.
+    fn let_go_signal(&mut self, room_id: &RoomId) -> BoxFuture<'static, ()> {
+        let mut stop = self
+            .stops
+            .entry(room_id.to_owned())
+            .or_insert_with(|| watch::Sender::new(()))
+            .subscribe();
+        async move {
+            // Nothing is ever sent: this ends when the sender is dropped.
+            while stop.changed().await.is_ok() {}
+        }
+        .boxed()
     }
 }
 
@@ -137,7 +155,7 @@ impl WrenCore {
     pub async fn watch_timeline(&self, room_id: &str) -> Result<WrenStream<Vec<TimelineEntry>>> {
         crate::boxed(async move {
             let session = self.session()?;
-            let (timeline, watching) = session.timeline_to_watch(room_id).await?;
+            let (timeline, watching, let_go) = session.timeline_to_watch(room_id).await?;
             let (items, diffs) = timeline.subscribe().await;
 
             let state = SnapshotState {
@@ -150,7 +168,7 @@ impl WrenCore {
                 last: None,
                 asked_details: HashSet::new(),
             };
-            let stream: WrenStream<_> = Box::pin(stream::unfold(state, |mut state| async move {
+            let snapshots = stream::unfold(state, |mut state| async move {
                 loop {
                     if state.started {
                         let batch = state.diffs.next().await?;
@@ -171,7 +189,9 @@ impl WrenCore {
                         return Some((snapshot, state));
                     }
                 }
-            }));
+            });
+            // It ends when its timeline is let go (`shorten_timeline`).
+            let stream: WrenStream<_> = Box::pin(snapshots.take_until(let_go));
             Ok(stream)
         })
         .await
@@ -212,6 +232,24 @@ impl WrenCore {
                 session.long_timeline_made(&room_id);
             }
             found
+        })
+        .await
+    }
+
+    /// Lets the older messages go that a jump ([`load_until`](WrenCore::load_until))
+    /// loaded into a room. Call it when the person leaves the chat they
+    /// jumped in: an app that keeps watching its chats would hold those
+    /// messages until it closes.
+    ///
+    /// `true`: the room was long. Its timeline is let go, and every stream
+    /// of [`watch_timeline`](WrenCore::watch_timeline) for it ends: watch
+    /// again for the short list. `false`: no jump made the room long, and
+    /// nothing changed.
+    pub async fn shorten_timeline(&self, room_id: &str) -> Result<bool> {
+        crate::boxed(async move {
+            let session = self.session()?;
+            let room_id = crate::rooms::parse_room_id(room_id)?;
+            Ok(session.let_go_of_timeline(&room_id, true).await)
         })
         .await
     }
@@ -479,17 +517,21 @@ async fn typing_names(room: &Room, me: &UserId, user_ids: &[OwnedUserId]) -> Vec
 impl Session {
     /// The live timeline of a room, for a stream that watches it. The
     /// stream is counted before anyone else can let the timeline go.
+    ///
+    /// The future is done when this timeline is let go while the stream
+    /// still watches it: the stream then ends.
     async fn timeline_to_watch(
         self: &Arc<Self>,
         room_id: &str,
-    ) -> Result<(Arc<Timeline>, Watching)> {
-        let timeline = self.open_timeline(room_id, true).await?;
+    ) -> Result<(Arc<Timeline>, Watching, BoxFuture<'static, ()>)> {
+        let (timeline, let_go) = self.open_timeline(room_id, true).await?;
         let watching = Watching {
             session: Arc::downgrade(self),
             room_id: timeline.room().room_id().to_owned(),
             runtime: tokio::runtime::Handle::current(),
         };
-        Ok((timeline, watching))
+        let let_go = let_go.unwrap_or_else(|| futures::future::pending().boxed());
+        Ok((timeline, watching, let_go))
     }
 
     /// A jump loaded older messages into the timeline of this room. If
@@ -514,34 +556,53 @@ impl Session {
     /// watches it. The SDK then keeps only the newest part of the room in
     /// memory, and the next use of the room makes a new, short timeline.
     async fn let_go_of_long_timeline(&self, room_id: &RoomId) {
+        self.let_go_of_timeline(room_id, false).await;
+    }
+
+    /// Drops the timeline of a room that a jump made long. `watched_too`:
+    /// also when streams still watch it; they end. True when it was let go.
+    async fn let_go_of_timeline(&self, room_id: &RoomId, watched_too: bool) -> bool {
         // Under this lock no new stream can start to watch the room.
         let mut timelines = self.timelines.lock().await;
         let Ok(mut state) = self.timeline_use.lock() else {
-            return;
+            return false;
         };
-        if !state.may_let_go(room_id) {
-            return;
+        let may = if watched_too {
+            state.long.contains(room_id)
+        } else {
+            state.may_let_go(room_id)
+        };
+        if !may {
+            return false;
         }
         state.let_go(room_id);
         drop(state);
         if timelines.remove(room_id).is_some() {
             tracing::debug!(%room_id, "a long timeline was let go");
         }
+        true
     }
 
     /// The live timeline of a room. Made on first use, then shared.
     pub(crate) async fn timeline(&self, room_id: &str) -> Result<Arc<Timeline>> {
-        self.open_timeline(room_id, false).await
+        Ok(self.open_timeline(room_id, false).await?.0)
     }
 
     /// `watch`: a stream is about to watch the timeline. It is counted
-    /// here, under the lock.
-    async fn open_timeline(&self, room_id: &str, watch: bool) -> Result<Arc<Timeline>> {
+    /// here, under the lock, and gets the sign that says when this very
+    /// timeline is let go.
+    async fn open_timeline(
+        &self,
+        room_id: &str,
+        watch: bool,
+    ) -> Result<(Arc<Timeline>, Option<BoxFuture<'static, ()>>)> {
         let room = self.room(room_id).await?;
         let mut timelines = self.timelines.lock().await;
+        let mut let_go = None;
         if watch {
             if let Ok(mut state) = self.timeline_use.lock() {
                 state.watch_started(room.room_id());
+                let_go = Some(state.let_go_signal(room.room_id()));
             }
         }
         let made = self.timeline_in(&room, &mut timelines).await;
@@ -551,7 +612,7 @@ impl Session {
                 state.watch_ended(room.room_id());
             }
         }
-        made
+        Ok((made?, let_go))
     }
 
     async fn timeline_in(
@@ -673,10 +734,17 @@ pub(crate) fn parse_event_id(event_id: &str) -> Result<OwnedEventId> {
     EventId::parse(event_id.trim()).map_err(|_| WrenError::invalid("this is not an event id"))
 }
 
-/// Is this message in the timeline? `Some(true)`: yes. `Some(false)`: it
-/// is there but was deleted. `None`: not loaded (yet).
+/// Is this message in the timeline, the way everyone who watches it sees
+/// it? `Some(true)`: yes. `Some(false)`: it is there but was deleted.
+/// `None`: not shown (yet).
+///
+/// This asks for what a watcher gets, not for `timeline.items()`. The SDK
+/// shows watchers only a window of the newest items and makes it longer
+/// page by page (`paginate_backwards`); `items()` also holds what is loaded
+/// but not shown yet. A message outside the window cannot be scrolled to,
+/// so it does not count as there: the caller pages on until it is shown.
 async fn shows(timeline: &Timeline, message_id: &str, me: &UserId) -> Option<bool> {
-    let items = timeline.items().await;
+    let (items, _updates) = timeline.subscribe().await;
     for item in items.iter().rev() {
         let Some(event) = item.as_event() else {
             continue;

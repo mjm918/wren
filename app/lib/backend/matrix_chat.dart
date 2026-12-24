@@ -299,6 +299,9 @@ class MatrixChatRepository extends ChatRepository {
   Future<bool> loadUntil(String chatId, String messageId) => rust.loadUntil(roomId: chatId, messageId: ids.forCore(messageId));
 
   @override
+  Future<bool> shortAgain(String chatId) => rust.shortenTimeline(roomId: chatId);
+
+  @override
   Future<String> startChat(String userId) => rust.createDm(userId: userId);
 
   @override

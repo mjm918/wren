@@ -42,7 +42,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1569455217;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -562409748;
 
 // Section: executor
 
@@ -2148,19 +2148,15 @@ fn wire__crate__api__index__index_sources_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_question = <String>::sse_decode(&mut deserializer);
-            let api_source_ids = <Vec<String>>::sse_decode(&mut deserializer);
+            let api_query = <crate::api::index::IndexQuery>::sse_decode(&mut deserializer);
             let api_utc_offset_minutes = <i32>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, crate::api::core::Failure>(
                     (move || async move {
-                        let output_ok = crate::api::index::index_sources(
-                            api_question,
-                            api_source_ids,
-                            api_utc_offset_minutes,
-                        )
-                        .await?;
+                        let output_ok =
+                            crate::api::index::index_sources(api_query, api_utc_offset_minutes)
+                                .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -3384,6 +3380,42 @@ fn wire__crate__api__core__set_typing_impl(
                     (move || async move {
                         let output_ok =
                             crate::api::core::set_typing(api_room_id, api_typing).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__core__shorten_timeline_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "shorten_timeline",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_room_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::core::Failure>(
+                    (move || async move {
+                        let output_ok = crate::api::core::shorten_timeline(api_room_id).await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -6265,33 +6297,34 @@ fn pde_ffi_dispatcher_primary_impl(
         83 => wire__crate__api__core__send_voice_impl(port, ptr, rust_vec_len, data_len),
         84 => wire__crate__api__core__set_display_name_impl(port, ptr, rust_vec_len, data_len),
         85 => wire__crate__api__core__set_typing_impl(port, ptr, rust_vec_len, data_len),
-        86 => wire__crate__api__core__shutdown_impl(port, ptr, rust_vec_len, data_len),
-        87 => wire__crate__api__core__sso_login_impl(port, ptr, rust_vec_len, data_len),
-        88 => wire__crate__api__core__toggle_reaction_impl(port, ptr, rust_vec_len, data_len),
-        89 => wire__crate__api__vault__vault_delete_impl(port, ptr, rust_vec_len, data_len),
-        90 => wire__crate__api__vault__vault_delete_prefix_impl(port, ptr, rust_vec_len, data_len),
-        91 => wire__crate__api__vault__vault_forget_impl(port, ptr, rust_vec_len, data_len),
-        92 => wire__crate__api__vault__vault_get_impl(port, ptr, rust_vec_len, data_len),
-        93 => wire__crate__api__vault__vault_open_impl(port, ptr, rust_vec_len, data_len),
-        94 => wire__crate__api__vault__vault_set_impl(port, ptr, rust_vec_len, data_len),
-        95 => wire__crate__api__ai__voice_check_impl(port, ptr, rust_vec_len, data_len),
-        96 => wire__crate__api__ai__voice_hear_impl(port, ptr, rust_vec_len, data_len),
-        97 => wire__crate__api__ai__voice_list_impl(port, ptr, rust_vec_len, data_len),
-        98 => wire__crate__api__ai__voice_speak_impl(port, ptr, rust_vec_len, data_len),
-        99 => wire__crate__api__core__watch_app_events_impl(port, ptr, rust_vec_len, data_len),
-        100 => wire__crate__api__core__watch_recovery_state_impl(port, ptr, rust_vec_len, data_len),
-        101 => wire__crate__api__core__watch_rooms_impl(port, ptr, rust_vec_len, data_len),
-        102 => wire__crate__api__core__watch_signals_impl(port, ptr, rust_vec_len, data_len),
-        103 => wire__crate__api__core__watch_sync_state_impl(port, ptr, rust_vec_len, data_len),
-        104 => wire__crate__api__core__watch_timeline_impl(port, ptr, rust_vec_len, data_len),
-        105 => wire__crate__api__core__watch_typing_impl(port, ptr, rust_vec_len, data_len),
-        106 => wire__crate__api__core__watch_verification_events_impl(
+        86 => wire__crate__api__core__shorten_timeline_impl(port, ptr, rust_vec_len, data_len),
+        87 => wire__crate__api__core__shutdown_impl(port, ptr, rust_vec_len, data_len),
+        88 => wire__crate__api__core__sso_login_impl(port, ptr, rust_vec_len, data_len),
+        89 => wire__crate__api__core__toggle_reaction_impl(port, ptr, rust_vec_len, data_len),
+        90 => wire__crate__api__vault__vault_delete_impl(port, ptr, rust_vec_len, data_len),
+        91 => wire__crate__api__vault__vault_delete_prefix_impl(port, ptr, rust_vec_len, data_len),
+        92 => wire__crate__api__vault__vault_forget_impl(port, ptr, rust_vec_len, data_len),
+        93 => wire__crate__api__vault__vault_get_impl(port, ptr, rust_vec_len, data_len),
+        94 => wire__crate__api__vault__vault_open_impl(port, ptr, rust_vec_len, data_len),
+        95 => wire__crate__api__vault__vault_set_impl(port, ptr, rust_vec_len, data_len),
+        96 => wire__crate__api__ai__voice_check_impl(port, ptr, rust_vec_len, data_len),
+        97 => wire__crate__api__ai__voice_hear_impl(port, ptr, rust_vec_len, data_len),
+        98 => wire__crate__api__ai__voice_list_impl(port, ptr, rust_vec_len, data_len),
+        99 => wire__crate__api__ai__voice_speak_impl(port, ptr, rust_vec_len, data_len),
+        100 => wire__crate__api__core__watch_app_events_impl(port, ptr, rust_vec_len, data_len),
+        101 => wire__crate__api__core__watch_recovery_state_impl(port, ptr, rust_vec_len, data_len),
+        102 => wire__crate__api__core__watch_rooms_impl(port, ptr, rust_vec_len, data_len),
+        103 => wire__crate__api__core__watch_signals_impl(port, ptr, rust_vec_len, data_len),
+        104 => wire__crate__api__core__watch_sync_state_impl(port, ptr, rust_vec_len, data_len),
+        105 => wire__crate__api__core__watch_timeline_impl(port, ptr, rust_vec_len, data_len),
+        106 => wire__crate__api__core__watch_typing_impl(port, ptr, rust_vec_len, data_len),
+        107 => wire__crate__api__core__watch_verification_events_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        107 => {
+        108 => {
             wire__crate__api__core__watch_verification_state_impl(port, ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),

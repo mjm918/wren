@@ -287,6 +287,15 @@ class DemoSearchIndex implements SearchIndex {
 
   /// The pieces that hold words of [text], best first: the ones with more
   /// of the words come first, and among those the newer ones.
+  /// The filters of a search: kind, place, person and time.
+  static bool Function(_Piece p) _within(SearchQuery query) =>
+      (p) =>
+          (query.kinds.isEmpty || query.kinds.contains(p.kind)) &&
+          (query.sourceIds.isEmpty || query.sourceIds.contains(p.sourceId)) &&
+          (query.personIds.isEmpty || query.personIds.contains(p.authorId)) &&
+          (query.from == null || !p.time.isBefore(query.from!)) &&
+          (query.to == null || !p.time.isAfter(query.to!));
+
   Future<List<Found>> _find(String text, {bool Function(_Piece p)? where, required int limit, List<_Piece>? keep}) async {
     final asked = wordsOf(text);
     if (asked.isEmpty || !_status.on) return const [];
@@ -323,16 +332,7 @@ class DemoSearchIndex implements SearchIndex {
 
   @override
   Future<SearchResults> search(SearchQuery query) async {
-    final hits = await _find(
-      query.text,
-      limit: query.limit,
-      where: (p) =>
-          (query.kinds.isEmpty || query.kinds.contains(p.kind)) &&
-          (query.sourceIds.isEmpty || query.sourceIds.contains(p.sourceId)) &&
-          (query.personIds.isEmpty || query.personIds.contains(p.authorId)) &&
-          (query.from == null || !p.time.isBefore(query.from!)) &&
-          (query.to == null || !p.time.isAfter(query.to!)),
-    );
+    final hits = await _find(query.text, limit: query.limit, where: _within(query));
     // What the real index would say in this state. See the note on the class.
     final smart = _status.smart;
     final byMeaning = smart.step == SmartStep.ready || smart.step == SmartStep.working;
@@ -340,9 +340,9 @@ class DemoSearchIndex implements SearchIndex {
   }
 
   @override
-  Future<List<AiSource>> sourcesFor(String question, {List<String> sourceIds = const []}) async {
+  Future<List<AiSource>> sourcesFor(SearchQuery query) async {
     final pieces = <_Piece>[];
-    final hits = await _find(question, limit: 6, keep: pieces, where: (p) => sourceIds.isEmpty || sourceIds.contains(p.sourceId));
+    final hits = await _find(query.text, limit: 6, keep: pieces, where: _within(query));
     return [
       for (final (i, hit) in hits.indexed) AiSource(number: i + 1, title: pieces[i].title, text: pieces[i].reading, found: hit),
     ];

@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'core.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `count`, `forget_index_key`, `from_hex`, `hit`, `index_key`, `keys_failure`, `source`, `state`, `to_hex`, `vault_dir`
+// These functions are ignored because they are not marked as `pub`: `count`, `forget_index_key`, `from_hex`, `hit`, `index_key`, `keys_failure`, `search_query`, `source`, `state`, `to_hex`, `vault_dir`
 
 /// Starts search for the signed-in account. Call it once after sign-in;
 /// calling it again does nothing. `model_dir` is where the language model
@@ -26,21 +26,22 @@ Stream<IndexState> indexWatchState() =>
 Future<IndexResults> indexSearch({required IndexQuery query}) =>
     RustLib.instance.api.crateApiIndexIndexSearch(query: query);
 
-/// The pieces that best answer a question, as texts for the AI to read,
-/// best first. With `source_ids`, only from those chats and docs.
-/// `utc_offset_minutes` is the person's clock, for the dates in the texts.
+/// The pieces that best answer a question (`query.text`), as texts for the
+/// AI to read, best first. The filters of `query` hold for everything in
+/// the texts: only those chats and docs, people, times and kinds.
+/// `query.limit` is not used. `utc_offset_minutes` is the person's clock,
+/// for the dates in the texts.
 Future<List<IndexSource>> indexSources({
-  required String question,
-  required List<String> sourceIds,
+  required IndexQuery query,
   required int utcOffsetMinutes,
 }) => RustLib.instance.api.crateApiIndexIndexSources(
-  question: question,
-  sourceIds: sourceIds,
+  query: query,
   utcOffsetMinutes: utcOffsetMinutes,
 );
 
-/// Off deletes the index from this device and remembers the choice. On
-/// builds it again from the chats; feed the docs again after it.
+/// Off deletes the index from this device and remembers the choice, and
+/// the key of the index leaves the vault. On builds it again from the
+/// chats, with a new key; feed the docs again after it.
 Future<void> indexSetOn({required bool on_}) =>
     RustLib.instance.api.crateApiIndexIndexSetOn(on_: on_);
 

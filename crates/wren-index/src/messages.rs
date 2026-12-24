@@ -14,7 +14,7 @@ use rusqlite::{params, OptionalExtension, Transaction};
 
 use crate::{
     error::{IndexError, Result},
-    index::{lock, put, remove, tidy, Index, Numbers},
+    index::{forget_context, lock, put, remove, tidy, Index, Numbers},
     types::Piece,
 };
 
@@ -32,6 +32,17 @@ pub struct MessageVersion {
     /// When the edit was made, in milliseconds since 1970. Not used for
     /// the first version.
     pub edited_ms: i64,
+    /// Whose words `piece.context` holds: the id of the message of the
+    /// same room that this short message answers (see
+    /// [`message_context`](crate::message_context)). Empty: nobody's, or
+    /// not known.
+    ///
+    /// With an id, the index takes the context from what that message
+    /// reads as **in the index now**, not from the text the feeder saw.
+    /// The feeder reads events, and an event still holds the words a later
+    /// edit took out. A message that is not in the index (it was removed)
+    /// gives no context at all.
+    pub context_of: String,
 }
 
 impl MessageVersion {
@@ -41,7 +52,14 @@ impl MessageVersion {
             piece,
             edit_id: String::new(),
             edited_ms: 0,
+            context_of: String::new(),
         }
+    }
+
+    /// Says whose words the context holds. See [`MessageVersion::context_of`].
+    pub fn with_context_of(mut self, message_id: impl Into<String>) -> MessageVersion {
+        self.context_of = message_id.into();
+        self
     }
 
     /// The message as an edit left it.
@@ -50,6 +68,7 @@ impl MessageVersion {
             piece,
             edit_id: edit_id.into(),
             edited_ms,
+            context_of: String::new(),
         }
     }
 
@@ -76,12 +95,14 @@ struct Stored {
     time_ms: i64,
     text: String,
     context: String,
+    /// The number of the room it is in.
+    source: i64,
 }
 
 fn stored(tx: &Transaction<'_>, id: &str) -> Result<Option<Stored>> {
     Ok(tx
         .prepare_cached(
-            "SELECT p.rev, p.rev_id, a.id, p.time_ms, p.text, p.context
+            "SELECT p.rev, p.rev_id, a.id, p.time_ms, p.text, p.context, p.source
              FROM piece p JOIN author a ON a.n = p.author WHERE p.id = ?1",
         )?
         .query_row([id], |r| {
@@ -92,6 +113,7 @@ fn stored(tx: &Transaction<'_>, id: &str) -> Result<Option<Stored>> {
                 time_ms: r.get(3)?,
                 text: r.get(4)?,
                 context: r.get(5)?,
+                source: r.get(6)?,
             })
         })
         .optional()?)
@@ -145,7 +167,9 @@ impl Index {
 
     /// Removes chat messages for good (the chat says they were deleted):
     /// the text, the words and the meaning numbers go at once, and nothing
-    /// that is fed later brings them back. `ids` are ids of messages or of
+    /// that is fed later brings them back. A short answer that kept the
+    /// start of a removed message as its context gives that back too.
+    /// `ids` are ids of messages or of
     /// edits, all of the room `source_id`; a message of another room is
     /// not touched.
     ///
@@ -168,28 +192,34 @@ impl Index {
             tx.prepare_cached("INSERT OR IGNORE INTO gone(source, id) VALUES(?1, ?2)")?
                 .execute([source_id, id.as_str()])?;
             // The message itself.
-            let own: Option<i64> = tx
+            let own: Option<(i64, i64, String)> = tx
                 .prepare_cached(
-                    "SELECT p.n FROM piece p JOIN source s ON s.n = p.source
+                    "SELECT p.n, p.source, p.text FROM piece p JOIN source s ON s.n = p.source
                      WHERE p.id = ?1 AND s.id = ?2",
                 )?
-                .query_row([id.as_str(), source_id], |r| r.get(0))
+                .query_row([id.as_str(), source_id], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                })
                 .optional()?;
-            if let Some(n) = own {
+            if let Some((n, source, text)) = own {
                 remove(&tx, n)?;
+                forget_context(&tx, source, &text)?;
                 removed = true;
                 continue;
             }
             // Or the edit whose text a message shows.
-            let edited: Option<(i64, String)> = tx
+            let edited: Option<(i64, String, i64, String)> = tx
                 .prepare_cached(
-                    "SELECT p.n, p.id FROM piece p JOIN source s ON s.n = p.source
+                    "SELECT p.n, p.id, p.source, p.text FROM piece p JOIN source s ON s.n = p.source
                      WHERE p.rev_id = ?1 AND s.id = ?2",
                 )?
-                .query_row([id.as_str(), source_id], |r| Ok((r.get(0)?, r.get(1)?)))
+                .query_row([id.as_str(), source_id], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+                })
                 .optional()?;
-            if let Some((n, message_id)) = edited {
+            if let Some((n, message_id, source, text)) = edited {
                 remove(&tx, n)?;
+                forget_context(&tx, source, &text)?;
                 removed = true;
                 lost_text.push(message_id);
             }
@@ -204,17 +234,56 @@ impl Index {
 
 /// Stores one version by the rules of [`Index::upsert_messages`]. True
 /// when the index changed.
+/// The context of a message that borrowed it from another one
+/// ([`MessageVersion::context_of`]), as that message reads in the index
+/// now: its start, or nothing when it is not there. `None` when the
+/// version says nothing about whose words its context holds.
+fn context_now(tx: &Transaction<'_>, version: &MessageVersion) -> Result<Option<String>> {
+    if version.context_of.is_empty() || version.piece.context.is_empty() {
+        return Ok(None);
+    }
+    let text: Option<String> = tx
+        .prepare_cached(
+            "SELECT p.text FROM piece p JOIN source s ON s.n = p.source
+             WHERE p.id = ?1 AND s.id = ?2 AND p.kind = 0",
+        )?
+        .query_row(
+            [
+                version.context_of.as_str(),
+                version.piece.source_id.as_str(),
+            ],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(Some(
+        text.map(|text| crate::chunk::borrowed(&text))
+            .unwrap_or_default(),
+    ))
+}
+
 fn store_version(
     tx: &Transaction<'_>,
     version: &MessageVersion,
     numbers: &mut Numbers,
 ) -> Result<bool> {
-    let piece = &version.piece;
-    let room = piece.source_id.as_str();
-    if is_gone(tx, room, &piece.id)? || (version.is_edit() && is_gone(tx, room, &version.edit_id)?)
+    let room = version.piece.source_id.as_str();
+    if is_gone(tx, room, &version.piece.id)?
+        || (version.is_edit() && is_gone(tx, room, &version.edit_id)?)
     {
         return Ok(false);
     }
+    // Borrowed words come from the index, not from the feeder.
+    let checked;
+    let piece = match context_now(tx, version)? {
+        Some(context) if context != version.piece.context => {
+            checked = Piece {
+                context,
+                ..version.piece.clone()
+            };
+            &checked
+        }
+        _ => &version.piece,
+    };
     let rev = version.rev();
 
     let Some(old) = stored(tx, &piece.id)? else {
@@ -242,6 +311,9 @@ fn store_version(
         // The edit was by someone else, so it never counted.
         let (n, _) = put(tx, piece, numbers)?;
         set_rev(tx, n, 0, "")?;
+        if old.text != piece.text {
+            forget_context(tx, old.source, &old.text)?;
+        }
         return Ok(true);
     }
 
@@ -261,6 +333,10 @@ fn store_version(
     let (n, changed) = put(tx, &edited, numbers)?;
     if newer {
         set_rev(tx, n, rev, &version.edit_id)?;
+    }
+    // The old words must not stay with a short answer that kept them.
+    if old.text != edited.text {
+        forget_context(tx, old.source, &old.text)?;
     }
     Ok(changed || newer)
 }

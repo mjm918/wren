@@ -394,6 +394,161 @@ fn an_edit_makes_the_piece_wait_for_new_meaning_numbers() {
     assert_eq!((stats.waiting, stats.embedded), (1, 0));
 }
 
+/// A very short answer to `answered`: it keeps the start of that message
+/// as its context, the way the app feeds it.
+fn answer(id: &str, author: &str, time_ms: i64, text: &str, answered: &str) -> MessageVersion {
+    let mut piece = msg(id, author, time_ms, text);
+    piece.context = wren_index::message_context(text, Some(answered), None);
+    assert!(!piece.context.is_empty(), "the test needs a short answer");
+    MessageVersion::first(piece)
+}
+
+#[test]
+fn a_removed_message_leaves_no_words_with_the_answer_to_it() {
+    use std::sync::{atomic::AtomicBool, Arc};
+    use wren_index::FakeEmbedder;
+
+    let dir = tempfile::tempdir().unwrap();
+    let index = open(dir.path());
+    index
+        .set_embedder(Some(Arc::new(FakeEmbedder::default())))
+        .unwrap();
+    let secret = "the door code is 4471 until friday";
+    let other = "lunch is at one today";
+    index
+        .upsert_messages(&[
+            first("$1", AINA, 1_000, secret),
+            answer("$2", WEI, 2_000, "ok thanks", secret),
+            first("$3", AINA, 3_000, other),
+            answer("$4", WEI, 4_000, "see you", other),
+        ])
+        .unwrap();
+    index
+        .embed_waiting(&AtomicBool::new(false), &mut |_| {})
+        .unwrap();
+    assert_eq!(index.stats().unwrap().waiting, 0);
+    assert_eq!(the_one(&index, "thanks").context, secret);
+
+    index.delete_for_good(ROOM, &["$1".to_string()]).unwrap();
+
+    // The answer is still there, without the words of what it answered,
+    // and its meaning numbers are made again without them.
+    let kept = the_one(&index, "thanks");
+    assert_eq!(
+        (kept.text.as_str(), kept.context.as_str()),
+        ("ok thanks", "")
+    );
+    assert!(found(&index, "door").is_empty());
+    let stats = index.stats().unwrap();
+    assert_eq!((stats.messages, stats.waiting), (3, 1));
+    // An answer to another message keeps its context.
+    assert_eq!(the_one(&index, "see").context, other);
+}
+
+#[test]
+fn an_edit_takes_the_old_words_from_the_answer_to_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let index = open(dir.path());
+    let before = "my password is hunter2 for the test box";
+    index
+        .upsert_messages(&[
+            first("$1", AINA, 1_000, before),
+            answer("$2", WEI, 2_000, "got it", before),
+        ])
+        .unwrap();
+    assert_eq!(the_one(&index, "got").context, before);
+
+    index
+        .upsert_messages(&[edit(
+            "$1",
+            "$e1",
+            AINA,
+            3_000,
+            "sent you the password another way",
+        )])
+        .unwrap();
+    assert_eq!(the_one(&index, "got").context, "");
+    assert!(found(&index, "hunter2").is_empty());
+
+    // Removing the edit takes the message out, and nothing of the edit
+    // stays with an answer that was written after it.
+    let after = "sent you the password another way";
+    index
+        .upsert_messages(&[answer("$3", WEI, 4_000, "thank you", after)])
+        .unwrap();
+    assert_eq!(the_one(&index, "thank").context, after);
+    index.delete_for_good(ROOM, &["$e1".to_string()]).unwrap();
+    assert_eq!(the_one(&index, "thank").context, "");
+}
+
+#[test]
+fn borrowed_context_is_what_the_lender_reads_as_now() {
+    let dir = tempfile::tempdir().unwrap();
+    let index = open(dir.path());
+    let before = "my password is hunter2 for the test box";
+    let after = "sent you the password another way";
+    // The message and its edit are in the index.
+    index
+        .upsert_messages(&[
+            first("$1", AINA, 1_000, before),
+            edit("$1", "$e1", AINA, 3_000, after),
+        ])
+        .unwrap();
+
+    // The chat is read again. The feeder sees the first event of the
+    // message, with the old words, and lends them to the answer. The
+    // index gives the answer the words the message has now.
+    index
+        .upsert_messages(&[
+            first("$1", AINA, 1_000, before),
+            answer("$2", WEI, 2_000, "got it", before).with_context_of("$1"),
+        ])
+        .unwrap();
+    assert_eq!(the_one(&index, "got").context, after);
+    assert!(found(&index, "hunter2").is_empty());
+
+    // A lender that was removed, or that is in another room, lends nothing.
+    index.delete_for_good(ROOM, &["$1".to_string()]).unwrap();
+    index
+        .upsert_messages(&[
+            answer("$3", WEI, 4_000, "ok then", before).with_context_of("$1"),
+            answer("$4", WEI, 5_000, "fine", before).with_context_of("$nobody"),
+        ])
+        .unwrap();
+    assert_eq!(the_one(&index, "then").context, "");
+    assert_eq!(the_one(&index, "fine").context, "");
+
+    // Without a name for the lender the context is taken as it is given.
+    index
+        .upsert_messages(&[answer("$5", WEI, 6_000, "sure", "Lunch at one?")])
+        .unwrap();
+    assert_eq!(the_one(&index, "sure").context, "Lunch at one?");
+}
+
+#[test]
+fn only_answers_in_the_same_room_give_their_context_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let index = open(dir.path());
+    let said = "the door code is 4471 until friday";
+    // The same words were said in two rooms, each with a short answer.
+    let mut there = msg("$o1", AINA, 1_000, said);
+    there.source_id = OTHER_ROOM.into();
+    let mut there_answer = msg("$o2", WEI, 2_000, "noted");
+    there_answer.source_id = OTHER_ROOM.into();
+    there_answer.context = wren_index::message_context("noted", Some(said), None);
+    index
+        .upsert_messages(&[
+            first("$1", AINA, 1_000, said),
+            answer("$2", WEI, 2_000, "ok thanks", said),
+            MessageVersion::first(there),
+            MessageVersion::first(there_answer),
+        ])
+        .unwrap();
+    index.delete_for_good(ROOM, &["$1".to_string()]).unwrap();
+    assert_eq!(the_one(&index, "thanks").context, "");
+    assert_eq!(the_one(&index, "noted").context, said);
+}
+
 #[test]
 fn source_ids_lists_rooms_and_docs_apart() {
     let dir = tempfile::tempdir().unwrap();

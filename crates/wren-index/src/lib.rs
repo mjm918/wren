@@ -84,8 +84,11 @@
 //! - New message in a room the user is in: [`Index::upsert_messages`]
 //!   one [`MessageVersion::first`] of a [`Piece`] with `id` = `anchor` =
 //!   the event id and `source_id` = the room id. Use [`message_context`]
-//!   for `context`. Feed only text the user could read (after
-//!   decryption). Skip messages with no text.
+//!   for `context`, and say whose words it holds with
+//!   [`MessageVersion::with_context_of`]: the index then takes them from
+//!   what that message reads as now, so words an edit took out do not
+//!   come back. Feed only text the user could read (after decryption).
+//!   Skip messages with no text.
 //! - Edit: `upsert_messages` a [`MessageVersion::edit`] with the id of
 //!   the message, the new text, and the id and time of the edit.
 //! - Delete (redaction): [`Index::delete_for_good`] with the id.

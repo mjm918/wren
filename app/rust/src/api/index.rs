@@ -266,33 +266,51 @@ pub async fn index_watch_state(sink: StreamSink<IndexState>) -> Res<()> {
 
 /// Finds messages and docs. Works offline and sends nothing out.
 pub async fn index_search(query: IndexQuery) -> Res<IndexResults> {
-    let found = core()?
-        .search(SearchQuery {
-            text: query.text,
-            messages: query.messages,
-            docs: query.docs,
-            source_ids: query.source_ids,
-            author_ids: query.author_ids,
-            from_ms: query.from_ms,
-            to_ms: query.to_ms,
-            limit: query.limit,
-        })
-        .await?;
+    let found = core()?.search(search_query(query)).await?;
     Ok(IndexResults { hits: found.hits.into_iter().map(hit).collect(), used_meaning: found.used_meaning, waiting: count(found.waiting) })
 }
 
-/// The pieces that best answer a question, as texts for the AI to read,
-/// best first. With `source_ids`, only from those chats and docs.
-/// `utc_offset_minutes` is the person's clock, for the dates in the texts.
-pub async fn index_sources(question: String, source_ids: Vec<String>, utc_offset_minutes: i32) -> Res<Vec<IndexSource>> {
-    let found = core()?.search_sources(&question, source_ids, utc_offset_minutes).await?;
+/// The pieces that best answer a question (`query.text`), as texts for the
+/// AI to read, best first. The filters of `query` hold for everything in
+/// the texts: only those chats and docs, people, times and kinds.
+/// `query.limit` is not used. `utc_offset_minutes` is the person's clock,
+/// for the dates in the texts.
+pub async fn index_sources(query: IndexQuery, utc_offset_minutes: i32) -> Res<Vec<IndexSource>> {
+    let found = core()?.search_sources(search_query(query), utc_offset_minutes).await?;
     Ok(found.into_iter().map(source).collect())
 }
 
-/// Off deletes the index from this device and remembers the choice. On
-/// builds it again from the chats; feed the docs again after it.
+fn search_query(query: IndexQuery) -> SearchQuery {
+    SearchQuery {
+        text: query.text,
+        messages: query.messages,
+        docs: query.docs,
+        source_ids: query.source_ids,
+        author_ids: query.author_ids,
+        from_ms: query.from_ms,
+        to_ms: query.to_ms,
+        limit: query.limit,
+    }
+}
+
+/// Off deletes the index from this device and remembers the choice, and
+/// the key of the index leaves the vault. On builds it again from the
+/// chats, with a new key; feed the docs again after it.
 pub async fn index_set_on(on: bool) -> Res<()> {
-    Ok(core()?.search_set_on(on).await?)
+    let core = core()?;
+    let data_dir = core_dir().ok_or_else(keys_failure)?;
+    if on {
+        // The same key when search is on already, a new one after "off".
+        core.search_new_key(index_key(&data_dir).await?).await?;
+        return Ok(core.search_set_on(true).await?);
+    }
+    let result = core.search_set_on(false).await;
+    // Also when a file could not be deleted now: without the key nobody
+    // can read what was left behind. Not when search is still on.
+    if !core.search_is_on() {
+        forget_index_key(&data_dir).await;
+    }
+    Ok(result?)
 }
 
 /// Stops and starts the background work: reading old messages and smart

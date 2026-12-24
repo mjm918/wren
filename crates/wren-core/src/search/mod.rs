@@ -137,7 +137,9 @@ impl Settings {
 /// The search of one signed-in account.
 pub(crate) struct Search {
     dir: PathBuf,
-    key: [u8; KEY_LEN],
+    /// The key of the index file. A new one comes when search is turned
+    /// on again after it was off (`search_new_key`).
+    key: StdMutex<[u8; KEY_LEN]>,
     settings: StdMutex<Settings>,
     index: StdRwLock<Option<Arc<Index>>>,
     paused: watch::Sender<bool>,
@@ -188,11 +190,7 @@ impl Search {
         setup: SearchSetup,
         knobs: Knobs,
     ) -> Result<Arc<Search>> {
-        let key: [u8; KEY_LEN] = setup
-            .key
-            .as_slice()
-            .try_into()
-            .map_err(|_| WrenError::invalid("the search key must be 32 bytes"))?;
+        let key = key_of(&setup.key)?;
         let dir = data_dir.join(SEARCH_DIR);
         std::fs::create_dir_all(&dir)?;
         let stale = Arc::new(Notify::new());
@@ -203,7 +201,7 @@ impl Search {
         Ok(Arc::new(Search {
             settings: StdMutex::new(Settings::load(&dir)),
             dir,
-            key,
+            key: StdMutex::new(key),
             index: StdRwLock::new(None),
             paused: watch::Sender::new(false),
             counts: StdMutex::new(reader::Counts::default()),
@@ -362,7 +360,7 @@ impl Search {
             self.touch();
             return;
         }
-        let (dir, key) = (self.dir.clone(), self.key);
+        let (dir, key) = (self.dir.clone(), *locked(&self.key));
         let opened = blocking(move || Index::open_or_rebuild(dir, &key)).await;
         let index = match opened {
             Ok(index) => Arc::new(index),
@@ -638,6 +636,12 @@ fn doc_blocks(body_json: &str) -> wren_index::Result<Vec<DocBlock>> {
     Ok(blocks)
 }
 
+fn key_of(bytes: &[u8]) -> Result<[u8; KEY_LEN]> {
+    bytes
+        .try_into()
+        .map_err(|_| WrenError::invalid("the search key must be 32 bytes"))
+}
+
 fn query_from(query: SearchQuery) -> Query {
     let mut kinds = Vec::new();
     if query.messages != query.docs {
@@ -787,13 +791,16 @@ impl WrenCore {
     }
 
     /// The pieces that best answer a question, as texts for an AI to
-    /// read, best first and cut to a size that fits a prompt. With
-    /// `source_ids`, only from those chats and docs. `utc_offset_minutes`
+    /// read, best first and cut to a size that fits a prompt.
+    ///
+    /// `query.text` is the question. Its filters (chats and docs, people,
+    /// time, kind) hold for everything in the texts, also for the chat
+    /// lines around a found message: what the person filtered out is not
+    /// handed to an AI. `query.limit` is not used. `utc_offset_minutes`
     /// is the person's clock (Malaysia: 480), for the dates in the texts.
     pub async fn search_sources(
         &self,
-        question: &str,
-        source_ids: Vec<String>,
+        query: SearchQuery,
         utc_offset_minutes: i32,
     ) -> Result<Vec<SearchSource>> {
         crate::boxed(async move {
@@ -801,14 +808,15 @@ impl WrenCore {
             let Some(index) = search.index() else {
                 return Ok(Vec::new());
             };
-            if question.trim().is_empty() {
+            if query.text.trim().is_empty() {
                 return Ok(Vec::new());
             }
             search.smart.used();
+            // How many pieces are read is the index's choice, not the
+            // length of a result list.
             let query = Query {
-                text: question.to_owned(),
-                source_ids,
-                ..Query::default()
+                limit: 0,
+                ..query_from(query)
             };
             let options = ContextOptions {
                 utc_offset_minutes,
@@ -879,6 +887,34 @@ impl WrenCore {
                 search.delete_while_off().await?;
             }
             search.touch();
+            Ok(())
+        })
+        .await
+    }
+
+    /// Is search on? False also when it was never started.
+    pub fn search_is_on(&self) -> bool {
+        self.search_state().is_some_and(|s| s.settings().on)
+    }
+
+    /// The key the index file gets from now on: 32 bytes.
+    ///
+    /// The app forgets the key when search is turned off, so that nobody
+    /// can read an index file that was left behind. Before it turns search
+    /// on again it makes a new key and gives it here. While the index is
+    /// open its key cannot change: then only the same key is taken.
+    pub async fn search_new_key(&self, key: Vec<u8>) -> Result<()> {
+        crate::boxed(async move {
+            let search = self.search_or_err()?;
+            let key = key_of(&key)?;
+            let _guard = search.change.lock().await;
+            let mut now = locked(&search.key);
+            if search.index().is_some() && *now != key {
+                return Err(WrenError::invalid(
+                    "the search key cannot change while search is on",
+                ));
+            }
+            *now = key;
             Ok(())
         })
         .await

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -81,6 +83,46 @@ class ChatJump {
 }
 
 final chatJumpProvider = value<ChatJump?>(null);
+
+/// Chats whose list a jump to an old message made long. A jump can load
+/// thousands of messages. They are needed while the person looks at that
+/// chat, and not after: when they go to another chat or another part of
+/// Wren, the list is let go, and the chat opens short the next time.
+class LongChats extends Notifier<Set<String>> {
+  @override
+  Set<String> build() {
+    ref.listen(selectedChatProvider, (_, _) => _letGo());
+    ref.listen(sectionProvider, (_, _) => _letGo());
+    return const {};
+  }
+
+  /// A jump loaded older messages into this chat. Call it after the chat
+  /// is on the screen.
+  void add(String chatId) => state = {...state, chatId};
+
+  void _letGo() {
+    final shown = ref.read(sectionProvider) == Section.messenger ? ref.read(selectedChatProvider) : null;
+    final left = {
+      for (final id in state)
+        if (id != shown) id,
+    };
+    if (left.isEmpty) return;
+    state = state.difference(left);
+    final repo = ref.read(chatRepositoryProvider);
+    for (final id in left) {
+      unawaited(() async {
+        try {
+          // True: the old list has ended. The next look at the chat asks for a new one.
+          if (await repo.shortAgain(id) && ref.mounted) ref.invalidate(timelineProvider(id));
+        } on Object {
+          // Signed out, or the chat is gone: nothing is held then.
+        }
+      }());
+    }
+  }
+}
+
+final longChatsProvider = NotifierProvider<LongChats, Set<String>>(LongChats.new);
 /// null means the user has not picked yet: open when the window is wide.
 final aiPanelOpenProvider = value<bool?>(null);
 final paletteOpenProvider = value<bool>(false);

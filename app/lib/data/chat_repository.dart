@@ -32,6 +32,11 @@ abstract class ChatRepository {
   /// False when it is not there: deleted, or it could not be reached.
   Future<bool> loadUntil(String chatId, String messageId) async => true;
 
+  /// Lets the older messages go that [loadUntil] loaded into [chatId]: there
+  /// can be thousands. True when it did: every [watchTimeline] of the chat
+  /// has ended then, and a new one starts with the short list.
+  Future<bool> shortAgain(String chatId) async => false;
+
   /// Opens (or makes) the one-to-one chat with a person. Returns its id.
   Future<String> startChat(String userId) async => userId;
 

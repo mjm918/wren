@@ -256,7 +256,8 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
     if (q.isEmpty || !_canAsk || _answer) return;
     _asker.clear();
     setState(() => _answer = true);
-    _asker.ask(q, sourceIds: [?_chatId]);
+    // The answer is read from the same boxes as the list: From, In, When and Kind.
+    _asker.ask(q, within: _query(q));
   }
 
   void _backToList() {

@@ -81,7 +81,9 @@ void main() {
     step('rec 1. Aina makes an account and starts a meeting with a guest link.');
     final stamp = DateTime.now().millisecondsSinceEpoch.toRadixString(36);
     await rust.coreStart(dataDir: '${root.path}/matrix', deviceName: 'Aina test device');
-    await rust.registerWithToken(homeserver: 'http://$callServer', username: 'aina$stamp', password: 'A-$stamp-Tz81-pw', registrationToken: callCode);
+    // An account made for this run on the test server, like in the other real tests.
+    final nameA = 'aina$stamp', passA = 'A-$stamp-Tz81-pw';
+    await rust.registerWithToken(homeserver: 'http://$callServer', username: nameA, password: passA, registrationToken: callCode);
     await rust.setDisplayName(name: 'Aina Rahman');
     await rust.shutdown();
     var app = await openApp();

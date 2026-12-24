@@ -4,7 +4,7 @@
 //! Nothing here talks to the server or to the index, so all of it can be
 //! tested with made-up events.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use matrix_sdk::{
     deserialized_responses::TimelineEvent,
@@ -222,9 +222,9 @@ pub(crate) struct RoomInfo<'a> {
     pub(crate) names: &'a HashMap<String, String>,
 }
 
-/// The newest message before a run of events: when and what. A very short
-/// message right after it takes it as context.
-pub(crate) type Previous = Option<(i64, String)>;
+/// The newest message before a run of events: when, its id and what. A
+/// very short message right after it takes it as context.
+pub(crate) type Previous = Option<(i64, String, String)>;
 
 /// Turns events, oldest first, into things to store and to remove.
 /// `previous` is the message before the first event, if it is known, and
@@ -239,6 +239,21 @@ pub(crate) fn batch(room: &RoomInfo<'_>, events: &[Seen], previous: &mut Previou
             _ => None,
         })
         .collect();
+    // What this run removes or edits. None of that text may be lent to a
+    // short answer as context: it is about to leave the index.
+    let going: HashSet<&str> = events
+        .iter()
+        .filter_map(|event| match event {
+            Seen::Removed { id } => Some(id.as_str()),
+            Seen::Edit { target, .. } => Some(target.as_str()),
+            _ => None,
+        })
+        .collect();
+    // One of them is from before this run: it may be the message before,
+    // whose id is not known here. Then no context is better.
+    if going.iter().any(|id| !texts.contains_key(id)) {
+        *previous = None;
+    }
 
     let piece = |id: &str, sender: &str, time_ms: i64, text: &str, context: String| Piece {
         id: id.to_owned(),
@@ -265,16 +280,34 @@ pub(crate) fn batch(room: &RoomInfo<'_>, events: &[Seen], previous: &mut Previou
                 if text.is_empty() {
                     continue;
                 }
-                let answered = reply_to.as_deref().and_then(|id| texts.get(id).copied());
+                // The message it answers, or the one right before it: its
+                // id and its text.
+                let answered = reply_to
+                    .as_deref()
+                    .filter(|id| !going.contains(id))
+                    .and_then(|id| texts.get(id).map(|text| (id, *text)))
+                    .filter(|(_, text)| !text.trim().is_empty());
                 let before = previous
                     .as_ref()
-                    .filter(|(at, _)| (0..=PREVIOUS_WITHIN_MS).contains(&(time_ms - at)))
-                    .map(|(_, text)| text.as_str());
-                let context = message_context(text, answered, before);
-                out.versions.push(MessageVersion::first(piece(
-                    id, sender, *time_ms, text, context,
-                )));
-                *previous = Some((*time_ms, text.clone()));
+                    .filter(|(at, ..)| (0..=PREVIOUS_WITHIN_MS).contains(&(time_ms - at)))
+                    .map(|(_, id, text)| (id.as_str(), text.as_str()));
+                let context = message_context(text, answered.map(|a| a.1), before.map(|b| b.1));
+                // The index is told whose words these are. It then takes
+                // them from what that message reads as there: an edit may
+                // have changed it since this event was written.
+                let lender = match answered.or(before) {
+                    Some((id, _)) if !context.is_empty() => id,
+                    _ => "",
+                };
+                out.versions.push(
+                    MessageVersion::first(piece(id, sender, *time_ms, text, context))
+                        .with_context_of(lender),
+                );
+                *previous = if going.contains(id.as_str()) {
+                    None
+                } else {
+                    Some((*time_ms, id.clone(), text.clone()))
+                };
             }
             Seen::Edit {
                 id,
@@ -621,9 +654,71 @@ mod tests {
             previous,
             Some((
                 1_000,
+                "$1".to_owned(),
                 "We launch the new pricing page on Friday at noon.".into()
             ))
         );
+    }
+
+    #[test]
+    fn a_message_that_is_removed_or_edited_is_not_lent_as_context() {
+        let names = HashMap::new();
+        let room = RoomInfo {
+            room_id: ROOM,
+            title: "",
+            names: &names,
+        };
+        let secret = "The door code is 4471 until Friday, keep it to yourself.";
+        let contexts = |batch: &Batch| -> Vec<String> {
+            batch
+                .versions
+                .iter()
+                .map(|v| v.piece.context.clone())
+                .collect()
+        };
+
+        // Removed in the same run: not for the reply, not for the next one.
+        let events = [
+            first("$1", AINA, 1_000, secret, None),
+            first("$2", WEI, 2_000, "ok thanks", Some("$1")),
+            first("$3", WEI, 2_500, "noted", None),
+            Seen::Removed { id: "$1".into() },
+        ];
+        let mut previous = None;
+        let batch = super::batch(&room, &events, &mut previous);
+        assert_eq!(contexts(&batch), ["", "", "ok thanks"]);
+        assert_eq!(batch.removed, ["$1"]);
+
+        // Edited in the same run: the same.
+        let events = [
+            first("$1", AINA, 1_000, secret, None),
+            first("$2", WEI, 2_000, "ok", None),
+            Seen::Edit {
+                id: "$e1".into(),
+                target: "$1".into(),
+                sender: AINA.into(),
+                time_ms: 3_000,
+                text: "Ask me for the door code.".into(),
+            },
+        ];
+        let mut previous = None;
+        let batch = super::batch(&room, &events, &mut previous);
+        assert_eq!(contexts(&batch)[..2], ["", ""]);
+
+        // The message before this run is removed in it: it may be the one
+        // kept as "the message before", so that is dropped.
+        let mut previous = Some((9_000, "$1".to_owned(), secret.to_owned()));
+        let batch = super::batch(
+            &room,
+            &[
+                Seen::Removed { id: "$1".into() },
+                first("$6", WEI, 9_500, "yes", None),
+            ],
+            &mut previous,
+        );
+        assert_eq!(contexts(&batch), [""]);
+        assert_eq!(batch.versions[0].context_of, "");
+        assert_eq!(previous, Some((9_500, "$6".to_owned(), "yes".to_owned())));
     }
 
     #[test]
@@ -665,15 +760,27 @@ mod tests {
             .map(|v| v.piece.context.as_str())
             .collect();
         assert_eq!(contexts, ["", "", long, "yes, do it", ""]);
+        let lenders: Vec<&str> = batch
+            .versions
+            .iter()
+            .map(|v| v.context_of.as_str())
+            .collect();
+        assert_eq!(lenders, ["", "", "$1", "$3", ""]);
 
         // The message before a run is used for its first short message.
-        let mut previous = Some((9_000, "Is the build green again?".to_owned()));
+        let mut previous = Some((
+            9_000,
+            "$5".to_owned(),
+            "Is the build green again?".to_owned(),
+        ));
         let batch = super::batch(
             &room,
             &[first("$6", WEI, 9_500, "yes", None)],
             &mut previous,
         );
         assert_eq!(batch.versions[0].piece.context, "Is the build green again?");
-        assert_eq!(previous, Some((9_500, "yes".to_owned())));
+        // The index is told whose words they are.
+        assert_eq!(batch.versions[0].context_of, "$5");
+        assert_eq!(previous, Some((9_500, "$6".to_owned(), "yes".to_owned())));
     }
 }

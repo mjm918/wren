@@ -197,7 +197,7 @@ void main() {
     await settle(tester, 800);
 
     step('search 8. Ask AI gets its sources: numbered from 1, each one a place that can be opened.');
-    final sources = await index.sourcesFor('when does the $docWord stall open and what about the $oldWord build');
+    final sources = await index.sourcesFor(SearchQuery('when does the $docWord stall open and what about the $oldWord build'));
     expect(sources, isNotEmpty);
     expect([for (final s in sources) s.number], [for (var i = 1; i <= sources.length; i++) i]);
     expect(sources.every((s) => s.text.trim().isNotEmpty && s.title.trim().isNotEmpty), isTrue);
@@ -210,10 +210,15 @@ void main() {
     expect(fromChat.found.anchor, found.anchor, reason: 'the row under an answer opens the same message');
     expect(fromChat.found.line, isNotEmpty);
     // Only from one chat, the way "Ask about this chat" does it.
-    final onlyChat = await index.sourcesFor('the $oldWord build', sourceIds: [roomId]);
+    final onlyChat = await index.sourcesFor(SearchQuery('the $oldWord build', sourceIds: [roomId]));
     expect(onlyChat, isNotEmpty);
     expect(onlyChat.every((s) => s.found.sourceId == roomId), isTrue);
-    expect(await index.sourcesFor('   '), isEmpty);
+    // The other boxes of the search window hold for the AI too: kind and time.
+    final onlyDocs = await index.sourcesFor(SearchQuery('when does the $docWord stall open and what about the $oldWord build', kinds: {FoundKind.doc}));
+    expect(onlyDocs, isNotEmpty);
+    expect(onlyDocs.every((s) => s.found.kind == FoundKind.doc), isTrue);
+    expect(await index.sourcesFor(SearchQuery('the $oldWord build', from: DateTime.now().add(const Duration(days: 1)))), isEmpty);
+    expect(await index.sourcesFor(const SearchQuery('   ')), isEmpty);
 
     step('search 9. Pause, off and on again: the state says so, and the index comes back.');
     await index.setPaused(true);

@@ -263,9 +263,12 @@ abstract class SearchIndex {
   /// model from this computer.
   Future<void> setSmartSearch(bool on);
 
-  /// The pieces that best answer [question], for Ask AI, best first. With
-  /// [sourceIds] only from those chats or docs.
-  Future<List<AiSource>> sourcesFor(String question, {List<String> sourceIds = const []});
+  /// The pieces that best answer a question, for Ask AI, best first. The
+  /// question is `query.text`. The filters of [query] hold for every word
+  /// in the texts, also for the chat lines around a found message: what
+  /// the person filtered out is not handed to an AI. `query.limit` is not
+  /// used.
+  Future<List<AiSource>> sourcesFor(SearchQuery query);
 }
 
 /// Null: this build has no index (a test of another part). The search

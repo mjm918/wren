@@ -13,7 +13,7 @@ pub const KEY_LEN: usize = 32;
 /// The layout of the tables. Raise it whenever a table, the way text is
 /// stored for word search, or the way vectors are packed changes. An index
 /// with another number is thrown away and built again.
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
 
 /// How much of the file the search side keeps in memory, in KiB. The
 /// vectors of 100,000 pieces are about 44 MB. With them in memory a search
@@ -187,6 +187,10 @@ pub(crate) fn create(conn: &mut Connection) -> Result<()> {
         CREATE INDEX piece_filter ON piece(n, kind, source, author, time_ms);
         -- Only edited messages are in here, so it stays tiny.
         CREATE INDEX piece_rev ON piece(rev_id) WHERE rev_id != '';
+        -- Only short chat messages that kept the start of the message they
+        -- answer are in here. When that message has to go, they are found
+        -- at once and give its words back (see `forget_context`).
+        CREATE INDEX piece_context ON piece(source, context) WHERE kind = 0 AND context != '';
 
         CREATE VIRTUAL TABLE words USING fts5(
             text, context,

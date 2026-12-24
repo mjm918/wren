@@ -364,10 +364,10 @@ class RustSearchIndex implements SearchIndex {
   }
 
   @override
-  Future<List<AiSource>> sourcesFor(String question, {List<String> sourceIds = const []}) async {
-    if (question.trim().isEmpty) return const [];
+  Future<List<AiSource>> sourcesFor(SearchQuery query) async {
+    if (query.text.trim().isEmpty) return const [];
     await start();
-    final found = await rust.indexSources(question: question, sourceIds: sourceIds, utcOffsetMinutes: DateTime.now().timeZoneOffset.inMinutes);
+    final found = await rust.indexSources(query: queryForRust(query), utcOffsetMinutes: DateTime.now().timeZoneOffset.inMinutes);
     return [for (final s in found) AiSource(number: s.number, title: s.title, text: s.text, found: _found(s.hit))];
   }
 

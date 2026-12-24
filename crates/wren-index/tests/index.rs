@@ -1833,6 +1833,87 @@ fn context_blocks_for_an_ai_question() {
 }
 
 #[test]
+fn the_lines_around_a_found_message_obey_who_and_when() {
+    let dir = tempfile::tempdir().unwrap();
+    let index = open(dir.path());
+    let base = 1_772_590_500_000; // 2026-03-04 02:15 UTC
+    let minute = 60_000;
+    index
+        .upsert(&[
+            msg("$a", ROOM_LAUNCH, WEI, base, "Morning all"),
+            msg("$b", ROOM_LAUNCH, AINA, base + minute, "Morning Wei"),
+            msg(
+                "$c",
+                ROOM_LAUNCH,
+                AINA,
+                base + 2 * minute,
+                "We launch version 2.0 on Friday.",
+            ),
+            msg(
+                "$d",
+                ROOM_LAUNCH,
+                WEI,
+                base + 3 * minute,
+                "My card number is 4444.",
+            ),
+            msg("$e", ROOM_LAUNCH, AINA, base + 4 * minute, "Thanks!"),
+        ])
+        .unwrap();
+    let ask = |query: Query| -> String {
+        let got = index
+            .context_for(&query, ContextOptions::default())
+            .unwrap();
+        assert_eq!(got.len(), 1, "{got:?}");
+        got[0].text.clone()
+    };
+    let question = "launch version friday";
+
+    // No filter: the lines of everyone around it.
+    let all = ask(Query::new(question));
+    assert_eq!(all.lines().count(), 5, "{all}");
+    assert!(all.contains("card number"));
+
+    // Only Aina: nothing Wei wrote is in the text for the AI.
+    let aina = ask(Query {
+        author_ids: vec![AINA.into()],
+        ..Query::new(question)
+    });
+    assert_eq!(
+        aina,
+        "aina (2026-03-04 02:16): Morning Wei\n\
+         aina (2026-03-04 02:17): We launch version 2.0 on Friday.\n\
+         aina (2026-03-04 02:19): Thanks!"
+    );
+
+    // Only up to the found message: nothing that came later.
+    let early = ask(Query {
+        to_ms: Some(base + 2 * minute),
+        ..Query::new(question)
+    });
+    assert_eq!(early.lines().count(), 3, "{early}");
+    assert!(!early.contains("card number") && !early.contains("Thanks"));
+    // Only from the found message on: nothing from before.
+    let late = ask(Query {
+        from_ms: Some(base + 2 * minute),
+        ..Query::new(question)
+    });
+    assert_eq!(late.lines().count(), 3, "{late}");
+    assert!(!late.contains("Morning"));
+
+    // Someone who wrote nothing that fits: no text at all.
+    let none = index
+        .context_for(
+            &Query {
+                author_ids: vec!["@nobody:wren.test".into()],
+                ..Query::new(question)
+            },
+            ContextOptions::default(),
+        )
+        .unwrap();
+    assert!(none.is_empty());
+}
+
+#[test]
 fn many_threads_at_once() {
     let dir = tempfile::tempdir().unwrap();
     let index = Arc::new(open(dir.path()));

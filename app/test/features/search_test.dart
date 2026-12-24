@@ -290,7 +290,7 @@ void main() {
 
     test('gives the AI numbered sources, with the lines around a message', () async {
       final index = _index();
-      final sources = await index.sourcesFor('What is still open on the yearly price?');
+      final sources = await index.sourcesFor(const SearchQuery('What is still open on the yearly price?'));
       expect(sources, isNotEmpty);
       expect(sources.length, lessThanOrEqualTo(6));
       expect([for (final s in sources) s.number], [for (var i = 1; i <= sources.length; i++) i]);
@@ -302,9 +302,21 @@ void main() {
       expect(part.title, 'Pricing page › Before launch');
       expect(part.text, contains('Ship on Thursday'));
 
-      final inDesign = await index.sourcesFor('pricing', sourceIds: ['design']);
+      final inDesign = await index.sourcesFor(const SearchQuery('pricing', sourceIds: ['design']));
       expect(inDesign.every((s) => s.found.sourceId == 'design'), isTrue);
-      expect(await index.sourcesFor('Who has the holiday rota?'), isEmpty);
+      expect(await index.sourcesFor(const SearchQuery('Who has the holiday rota?')), isEmpty);
+
+      // The other boxes of the search window hold for the AI too.
+      final everything = await index.sourcesFor(const SearchQuery('pricing'));
+      expect(everything.map((s) => s.found.kind).toSet(), {FoundKind.message, FoundKind.doc});
+      final docsOnly = await index.sourcesFor(const SearchQuery('pricing', kinds: {FoundKind.doc}));
+      expect(docsOnly, isNotEmpty);
+      expect(docsOnly.every((s) => s.found.kind == FoundKind.doc), isTrue);
+      final someone = everything.firstWhere((s) => s.found.kind == FoundKind.message).found;
+      final byThem = await index.sourcesFor(SearchQuery('pricing', personIds: [someone.authorId]));
+      expect(byThem, isNotEmpty);
+      expect(byThem.every((s) => s.found.authorId == someone.authorId), isTrue);
+      expect(await index.sourcesFor(SearchQuery('pricing', from: DateTime(2100))), isEmpty);
     });
 
     test('says what it holds, and can be put into every state', () async {
@@ -652,6 +664,48 @@ void main() {
       await _close(tester);
     });
 
+    testWidgets('the old messages a jump loaded are let go when the person leaves that chat', (tester) async {
+      final chats = SearchChats();
+      final app = await _open(tester, chats: chats);
+      await _search(tester, app, 'budget');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await _wait(tester, 8);
+      expect(app.read(selectedChatProvider), 'weekly');
+      // While the chat is on the screen nothing is let go.
+      expect(chats.shortened, isEmpty);
+      expect(app.read(longChatsProvider), {'weekly'});
+
+      // Another part of Wren: the chat is not on the screen any more.
+      int asked() => chats.watched.where((id) => id == 'weekly').length;
+      final before = asked();
+      app.read(sectionProvider.notifier).set(Section.docs);
+      await _wait(tester, 4);
+      expect(chats.shortened, ['weekly']);
+      expect(app.read(longChatsProvider), isEmpty);
+      // The old list has ended: the chat's messages are asked for again, and they are there.
+      app.read(sectionProvider.notifier).set(Section.messenger);
+      await _wait(tester, 4);
+      expect(asked(), greaterThan(before));
+      expect(find.textContaining('Note 70 from the weekly sync.', findRichText: true), findsOneWidget);
+
+      // A chat that no jump made long is left alone.
+      app.read(selectedChatProvider.notifier).set('design');
+      await _wait(tester, 4);
+      app.read(selectedChatProvider.notifier).set('launch');
+      await _wait(tester, 4);
+      expect(chats.shortened, ['weekly']);
+
+      // A second jump, then another chat: let go again.
+      await _search(tester, app, 'budget');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await _wait(tester, 8);
+      expect(app.read(selectedChatProvider), 'weekly');
+      app.read(selectedChatProvider.notifier).set('design');
+      await _wait(tester, 4);
+      expect(chats.shortened, ['weekly', 'weekly']);
+      await _close(tester);
+    });
+
     testWidgets('a message that is gone: a toast says so and everything stays put', (tester) async {
       final chats = SearchChats()..gone.add('w0');
       final app = await _open(tester, chats: chats);
@@ -858,6 +912,23 @@ void main() {
       await _wait(tester, 10);
       expect(ai.given, isNotEmpty);
       expect(ai.given.every((s) => s.found.sourceId == 'design'), isTrue);
+      await _close(tester);
+    });
+
+    testWidgets('every box holds for the answer too: who, when and what kind', (tester) async {
+      final ai = _SaysAi('Here it is [1].');
+      final app = await _open(tester, service: ai);
+      final index = indexOf(app);
+      await _search(tester, app, 'pricing');
+      await _pick(tester, 'Anyone', 'Mei Tanaka');
+      await _pick(tester, 'Any kind', 'Messages');
+      await _pick(tester, 'Any time', 'Today');
+      await _askWithKeys(tester);
+      await _wait(tester, 10);
+      // The AI gets its texts through the same boxes as the list.
+      expect(index.asks, [index.searches.last]);
+      expect(index.asks.single, SearchQuery('pricing', kinds: const {FoundKind.message}, personIds: const ['mei'], from: DateTime(2026, 12, 7)));
+      expect(ai.given.every((s) => s.found.kind == FoundKind.message && s.found.authorId == 'mei'), isTrue);
       await _close(tester);
     });
 

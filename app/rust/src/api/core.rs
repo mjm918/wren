@@ -262,6 +262,14 @@ pub async fn load_until(room_id: String, message_id: String) -> Res<bool> {
     Ok(core()?.load_until(&room_id, &message_id).await?)
 }
 
+/// Lets the older messages go that `load_until` loaded into a chat. Call it
+/// when the person leaves that chat. True: the chat was long; its
+/// `watch_timeline` streams have ended, so watch again for the short list.
+/// False: nothing to do.
+pub async fn shorten_timeline(room_id: String) -> Res<bool> {
+    Ok(core()?.shorten_timeline(&room_id).await?)
+}
+
 pub async fn send_text(room_id: String, body: String) -> Res<()> {
     Ok(core()?.send_text(&room_id, &body).await?)
 }
