@@ -2,7 +2,7 @@ import { PaperPlaneRightIcon, XIcon } from '@phosphor-icons/react';
 import { type KeyboardEvent, memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Extras, GuestCall } from './call';
 import { nameOf } from './CallScreen';
-import { type Line, partsOf } from './notes';
+import { type Line, marked, partsOf } from './notes';
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 const TOGETHER = 5 * 60_000;
@@ -46,7 +46,7 @@ export function Chat({ call, extras, onClose }: { call: GuestCall; extras: Extra
         {lines.map((line, i) => {
           const before = lines[i - 1];
           const follows = before?.from === line.from && line.at - before.at < TOGETHER;
-          return <ChatLine key={`${line.from}/${line.id}`} line={line} name={follows ? undefined : line.mine ? 'You' : nameOf(line.from, extras)} />;
+          return <ChatLine key={`${line.from}/${line.id}`} line={line} name={follows ? undefined : line.mine ? 'You' : marked(line.from, nameOf(line.from, extras))} />;
         })}
       </div>
       <Writer call={call} />

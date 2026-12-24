@@ -7,6 +7,12 @@ import type { Message } from './wire';
 export const GUEST_PREFIX = 'guest:';
 export const isGuest = (identity: string) => identity.startsWith(GUEST_PREFIX);
 
+/**
+ * A name where words of that person are shown (chat, captions). A guest picks their own name, so it
+ * always carries "(guest)", as on the video tiles and in the app: nobody can pass for a teammate.
+ */
+export const marked = (identity: string, name: string) => (isGuest(identity) ? `${name} (guest)` : name);
+
 export interface Line {
   id: string;
   /** The device that wrote it. */

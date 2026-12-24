@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { CAPTION_STAYS, CallNotes, partsOf } from './notes';
+import { CAPTION_STAYS, CallNotes, marked, partsOf } from './notes';
 
 const mei = '@mei:wren.test:MAC';
 const tom = '@tom:wren.test:PHONE';
@@ -102,4 +102,12 @@ test('finds web addresses, and nothing else becomes a link', () => {
   for (const text of ['javascript:alert(1)', 'data:text/html,x', '<img src=x onerror=alert(1)>', 'https://', 'wren.test', '']) expect(links(text)).toEqual([]);
   expect(links('<a href="https://x.test">x</a>')).toEqual([['https://x.test', 'https://x.test/']]);
   for (const text of ['a https://x.test b', 'https://', 'plain', 'https://x.test)']) expect(partsOf(text).map((p) => p.text).join('')).toBe(text);
+});
+
+test('a guest is marked wherever their words show, whatever name they picked', () => {
+  expect(marked(ann, 'Ann')).toBe('Ann (guest)');
+  // A guest who takes the name of someone in the team does not pass for them.
+  expect(marked('guest:Mei Tanaka-7', 'Mei Tanaka')).toBe('Mei Tanaka (guest)');
+  expect(marked(mei, 'Mei Tanaka')).toBe('Mei Tanaka');
+  expect(marked(tom, 'Tom')).toBe('Tom');
 });

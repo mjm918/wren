@@ -5,7 +5,7 @@ import { type CSSProperties, type ReactNode, type Ref, useEffect, useLayoutEffec
 import { Face, RoundButton } from './App';
 import { Chat } from './Chat';
 import { type Extras, type GuestCall } from './call';
-import { type Notes, isGuest } from './notes';
+import { type Notes, isGuest, marked } from './notes';
 import { arrange, columnsFor, startOf } from './screens';
 
 export function CallScreen({ call, title, onLeave }: { call: GuestCall; title: string; onLeave: () => void }) {
@@ -109,7 +109,7 @@ function Captions({ call, extras }: { call: GuestCall; extras: Extras }) {
   const said = useNote(call, (n) => n.captions);
   const { localParticipant: me } = useLocalParticipant();
   const people = useParticipants();
-  const name = (id: string) => (id === me.identity ? 'You' : (isGuest(id) && people.find((p) => p.identity === id)?.name) || nameOf(id, extras));
+  const name = (id: string) => (id === me.identity ? 'You' : marked(id, (isGuest(id) && people.find((p) => p.identity === id)?.name) || nameOf(id, extras)));
   return (
     <section className="captions" aria-label="Captions">
       {said.map((c) => (
