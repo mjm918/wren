@@ -10,6 +10,7 @@
 //
 // Without the sign-up code the test is skipped. Microphone and camera stay
 // off, so macOS does not ask for them; sound and picture are not tested here.
+// A whole screen is shown once, where the system allows recording it.
 import 'package:wren/backend/core_streams.dart';
 import 'dart:io';
 
@@ -17,7 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:livekit_client/livekit_client.dart' show RoomDebugMethods;
+import 'package:livekit_client/livekit_client.dart' show RoomDebugMethods, TrackSource;
 import 'package:wren/app_overrides.dart';
 import 'package:wren/backend/matrix_records.dart';
 import 'package:wren/backend/team.dart';
@@ -290,6 +291,23 @@ void main() {
     expect(meiSide.read(callChatProvider).lines.length, 6, reason: 'no line twice at Mei\'s');
     await app.read(callTogetherProvider.notifier).close();
     await soon(() => meiSide.read(callTogetherProvider) == null, 'the mind map to close at Mei\'s again');
+    expect(tester.takeException(), isNull);
+
+    step('call 8d. Aina shows her whole screen. Mei gets it; a Mac sends it through its video chip.');
+    // Only where the system lets this test record the screen. How many
+    // pictures a second arrive is not looked at: that depends on what moves.
+    final wholeScreens = (await session.screenSources()).where((s) => s.whole).toList();
+    if (wholeScreens.isNotEmpty) await session.shareScreens([wholeScreens.first]);
+    if (wholeScreens.isNotEmpty && session.state.value.problem == null) {
+      await soon(() => meiCall!.state.value.screens.any((s) => s.ownerId == ownId && s.whole), 'Aina\'s screen at Mei\'s');
+      final shown = session.room.localParticipant!.videoTrackPublications.where((p) => p.source == TrackSource.screenShareVideo).single;
+      debugPrint('CALL the screen goes out as ${shown.track?.codec}');
+      if (Platform.isMacOS) expect(shown.track?.codec, 'h264');
+      await session.stopSharing();
+      await soon(() => meiCall!.state.value.screens.isEmpty, 'the screen to be gone at Mei\'s');
+    } else {
+      debugPrint('CALL the screen could not be recorded here, so showing it was not tried');
+    }
     expect(tester.takeException(), isNull);
 
     step('call 9. Mei leaves; Aina is alone again, then leaves too.');

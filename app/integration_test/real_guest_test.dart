@@ -15,6 +15,12 @@
 // guests. Without these settings the test is skipped. The app's own microphone
 // and camera stay off, so macOS does not ask for them. To test the way from
 // the app to the browsers, the app sends a guest's picture back to everyone.
+//
+// A shown screen is checked only when asked for, because its picture has to
+// move for a browser to get it: give both sides the system's number of a
+// whole screen that moves, `--dart-define=WREN_SHOW_SCREEN=<number>` here and
+// `WREN_SHOW_SCREEN=<number>` for app.mjs. A guest then shows a screen too,
+// and the test says how each one travels.
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -38,6 +44,7 @@ import 'support.dart';
 const callServer = String.fromEnvironment('WREN_CALL_SERVER', defaultValue: 'localhost:8009');
 const callCode = String.fromEnvironment('WREN_CALL_CODE');
 const linkFile = String.fromEnvironment('WREN_GUEST_LINK');
+const showScreen = String.fromEnvironment('WREN_SHOW_SCREEN');
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -146,9 +153,45 @@ void main() {
     // ignore: invalid_use_of_internal_member
     await session.room.localParticipant!.publishVideoTrack(lk.LocalVideoTrack(lk.TrackSource.camera, sams.mediaStream, sams.mediaStreamTrack, const lk.CameraCaptureOptions()));
     await session.setHandRaised(true);
+    if (showScreen.isNotEmpty) {
+      step('guest 5b. Aina shows a whole screen. (app.mjs checks that it plays in the browsers.)');
+      await session.shareScreens([(await session.screenSources()).where((s) => s.whole && s.id == showScreen).single]);
+      expect(session.state.value.problem, isNull);
+    }
 
     step('guest 6. Ann answers with her own hand, once she saw all that.');
-    await wait(() => person('Ann Berg')?.handRaised ?? false, "Ann's raised hand", seconds: 45);
+    await wait(() => person('Ann Berg')?.handRaised ?? false, "Ann's raised hand", seconds: showScreen.isEmpty ? 45 : 150);
+    if (showScreen.isNotEmpty) {
+      final shown = session.room.localParticipant!.videoTrackPublications.where((p) => p.source == lk.TrackSource.screenShareVideo).single;
+      final sizes = [
+        for (final r in await shown.track!.sender?.getStats() ?? const [])
+          if (r.type == 'outbound-rtp') '${r.values['frameWidth']} wide ${r.values['framesPerSecond']}/s',
+      ];
+      debugPrint('GUEST the screen goes out in these sizes: $sizes');
+      // The video chip's format while every guest's page said it reads it,
+      // else the old one. Never a second copy: that one is not encrypted.
+      debugPrint('GUEST the screen goes out as ${shown.track!.codec}');
+      expect(shown.track!.simulcastCodecs, isEmpty, reason: 'no copy that is not encrypted');
+
+      step("guest 6b. Ann's own screen arrives, and moves.");
+      lk.RemoteTrackPublication<lk.RemoteVideoTrack>? hers() => session.room.remoteParticipants.values
+          .expand((p) => p.videoTrackPublications)
+          .where((p) => p.source == lk.TrackSource.screenShareVideo && p.track != null)
+          .firstOrNull;
+      await wait(() => hers() != null, "Ann's screen", seconds: 30);
+      Future<({double pictures, Object? wide})> got() async {
+        final all = await hers()!.track!.receiver?.getStats() ?? const [];
+        final video = all.where((r) => r.type == 'inbound-rtp').firstOrNull?.values;
+        return (pictures: double.tryParse('${video?['framesDecoded']}') ?? 0, wide: video?['frameWidth']);
+      }
+
+      await settle(tester, 3000);
+      final from = await got();
+      await settle(tester, 4000);
+      final to = await got();
+      debugPrint('GUEST a guest\'s screen arrives as ${hers()!.mimeType}, ${to.wide} wide, ${((to.pictures - from.pictures) / 4).toStringAsFixed(1)} a second');
+      expect(to.pictures, greaterThan(from.pictures));
+    }
 
     step('guest 7. Sam is taken out. The call gets a new key and goes on with Ann.');
     final before = session.key.value;

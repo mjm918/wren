@@ -1,8 +1,9 @@
 // The call itself: LiveKit's own web kit, with sound and picture locked in
 // this browser before they leave it.
-import { ExternalE2EEKeyProvider, type LocalTrack, type Participant, Room, RoomEvent, isE2EESupported } from 'livekit-client';
+import { ExternalE2EEKeyProvider, type LocalTrack, type Participant, Room, RoomEvent, Track, isE2EESupported } from 'livekit-client';
 import E2EEWorker from 'livekit-client/e2ee-worker?worker';
 import { CallNotes, isGuest } from './notes';
+import { SCREEN, ScreenRate, measureScreen, readsChipFormat, shownScreen } from './smooth';
 import { CallWire } from './wire';
 
 // Small notes between the devices in the call, the same ones the app uses
@@ -47,10 +48,16 @@ export class GuestCall {
   private readonly listeners = new Set<() => void>();
   private asking?: ReturnType<typeof setInterval>;
   private myHand = false;
+  /** What this browser can show of a fast screen, see smooth.ts. */
+  private screen = { hz: 0, h264: readsChipFormat() };
+  private looking?: ReturnType<typeof setInterval>;
+  private readonly rate = new ScreenRate();
 
   constructor() {
     this.room = new Room({
-      adaptiveStream: true,
+      // Each picture comes in the size it is shown at, counted in the real
+      // dots of this screen: a shared screen stays sharp on a fine one.
+      adaptiveStream: { pixelDensity: 'screen' },
       dynacast: true,
       encryption: { keyProvider: this.keys, worker: this.worker },
     });
@@ -70,13 +77,20 @@ export class GuestCall {
         // Somebody new does not know that my hand is up.
         if (this.myHand) void this.say(HAND, { up: true });
       })
+      .on(RoomEvent.TrackSubscribed, (_track, shown, p) => {
+        // Whoever shows a screen has to know what this browser can show.
+        if (shown.source === Track.Source.ScreenShare) void this.sayScreen(p.identity).catch(() => {});
+      })
       .on(RoomEvent.ParticipantDisconnected, (p) => {
         this.told.delete(p.identity);
         this.notes.left(p.identity);
         // Their name stays: it stands in the chat.
         this.change((_, hands) => hands.delete(p.identity));
       })
-      .on(RoomEvent.Reconnected, () => this.askNames());
+      .on(RoomEvent.Reconnected, () => {
+        this.askNames();
+        void this.sayScreen().catch(() => {});
+      });
   }
 
   setKey(key: string): Promise<void> {
@@ -90,11 +104,17 @@ export class GuestCall {
     await this.room.setE2EEEnabled(true);
     await this.room.connect(url, token);
     this.askNames();
+    // Said at once, so nobody waits for it, and again when the screen's rate
+    // is known or the page is on another screen.
+    void this.sayScreen().catch(() => {});
+    void this.lookAtScreen();
+    this.looking = setInterval(() => void this.lookAtScreen(), 20_000);
     for (const track of tracks) await this.room.localParticipant.publishTrack(track).catch(() => track.stop());
   }
 
   async close(): Promise<void> {
     clearInterval(this.asking);
+    clearInterval(this.looking);
     this.notes.close();
     await this.room.disconnect().catch(() => {});
     this.worker.terminate();
@@ -104,6 +124,11 @@ export class GuestCall {
     await this.say(HAND, { up });
     this.myHand = up;
     this.change((_, hands) => (up ? hands.add(this.room.localParticipant.identity) : hands.delete(this.room.localParticipant.identity)));
+  }
+
+  /** Shows my screen, or stops showing it. */
+  async showScreen(on: boolean): Promise<void> {
+    await this.room.localParticipant.setScreenShareEnabled(on, { audio: true, resolution: shownScreen.capture }, { name: 'screen', screenShareEncoding: shownScreen.encoding });
   }
 
   /** Writes a line in the meeting's chat. */
@@ -152,16 +177,38 @@ export class GuestCall {
     // A guest's name comes from the server. It is kept for when they leave.
     const { identity, name } = from;
     if (isGuest(identity) && name && this.extras.names.get(identity) !== name) this.change((names) => names.set(identity, name));
+    // An app that does not know what this browser can show asks for it:
+    // what I said before it could open my messages is lost.
+    if (message.topic === SCREEN) {
+      if (message.data.ask === true) void this.sayScreen(identity).catch(() => {});
+      return;
+    }
     this.notes.heard(from.identity, message);
   }
 
-  /** Sends somebody who just came in what I wrote before. The others do too. */
+  /**
+   * Sends somebody who just came in what I wrote before, and what this
+   * browser can show. The others do too.
+   */
   private welcome(p: Participant) {
     if (p.isLocal || this.told.has(p.identity)) return;
     this.told.add(p.identity);
     void (async () => {
+      await this.sayScreen(p.identity);
       for (const { id, text, at } of this.notes.mine()) await this.tell('chat', { id, text, at }, p.identity);
     })().catch(() => {});
+  }
+
+  private sayScreen(to?: string): Promise<void> {
+    return this.tell(SCREEN, this.screen, to);
+  }
+
+  /** Looks at how fast this screen is, and says it when that is news. */
+  private async lookAtScreen() {
+    const hz = this.rate.looked(await measureScreen());
+    if (hz === undefined) return;
+    this.screen = { ...this.screen, hz };
+    await this.sayScreen().catch(() => {});
   }
 
   private heard(from: string, topic: string | undefined, data: Uint8Array, marked: boolean) {

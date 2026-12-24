@@ -1,3 +1,20 @@
+## New in 0.4.0
+
+- **Smooth shared screens.** A Mac that shows a whole screen now sends 60
+  pictures a second, up from 15. Between two fast screens (120 Hz) it goes up
+  to 120 by itself. The Mac's video chip does the work, and the screen stays
+  encrypted end to end like everything else in a call.
+- **In the browser too.** A guest who joined from a link gets the same smooth
+  and sharp screen, and a guest's own shared screen goes up to 60.
+- The fast way is used when every device in the call can show it. With
+  someone on an older Wren in the call, the screen goes out the old way.
+- A single shared window, and a screen shown from Windows or Linux, go out as
+  before.
+
+**Running your own server?** Update it first (`git pull`, then
+`docker compose up -d --build`). Until then a guest in the browser makes
+shared screens go out the old way.
+
 ## New in 0.3.1
 
 - **Ask AI** in the search window reads the chat lines around what it found

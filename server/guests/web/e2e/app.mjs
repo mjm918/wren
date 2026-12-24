@@ -3,6 +3,15 @@
 // the real app made, in headless Chrome with a made-up camera.
 //
 //   node e2e/app.mjs <file the app writes the link to> [folder for pictures]
+//
+// WREN_SHOW_SCREEN: the app shows a screen too, and it has to play here. Ann
+// then shows hers, for the app to check.
+// WREN_PAGE: where the page comes from in place of the link's own server, for
+// a page that is not in the local server yet (`npx vite preview --port 5199`,
+// then WREN_PAGE=http://localhost:5199).
+// WREN_WINDOW=x,y: real Chrome windows at that place, to try a screen that
+// redraws 120 times a second. Ann then says what arrives and how smooth it
+// is, for WREN_WATCH seconds (6 when not given).
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -17,16 +26,31 @@ while (!existsSync(file) || !readFileSync(file, 'utf8')) {
   if (Date.now() - began > patience) throw new Error('The app wrote no link.');
   await sleep(300);
 }
-const link = readFileSync(file, 'utf8');
+const made = readFileSync(file, 'utf8');
+const link = process.env.WREN_PAGE ? made.replace(new URL(made).origin, process.env.WREN_PAGE) : made;
 step('the app made a link');
 
-const browser = await chromium.launch({ channel: 'chrome', args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
+const at = process.env.WREN_WINDOW;
+// Two windows lie on each other there: both have to go on drawing.
+const real = at ? [`--window-position=${at}`, '--window-size=1220,860', '--disable-backgrounding-occluded-windows'] : [];
+const browser = await chromium.launch({ channel: 'chrome', headless: !at, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', ...real] });
 const people = [];
 const heading = (page, text) => page.getByRole('heading', { name: text }).waitFor();
 const shot = (page, name) => pictures && page.screenshot({ path: `${pictures}/${name}.png` });
 
 async function knock(name) {
-  const context = await browser.newContext({ viewport: { width: 1180, height: 760 }, permissions: ['camera', 'microphone'] });
+  const context = await browser.newContext({ viewport: at ? null : { width: 1180, height: 760 }, permissions: ['camera', 'microphone'] });
+  // To read what really arrives (see arrives()).
+  await context.addInitScript(() => {
+    const Real = window.RTCPeerConnection;
+    window.__calls = [];
+    window.RTCPeerConnection = class extends Real {
+      constructor(...all) {
+        super(...all);
+        window.__calls.push(this);
+      }
+    };
+  });
   const page = await context.newPage();
   page.setDefaultTimeout(+(process.env.WREN_PAGE_WAIT ?? 40_000));
   page.problems = [];
@@ -66,6 +90,27 @@ const plays = (page, label) =>
     { polling: 250 },
   );
 
+/** How smooth a tile's picture is: its width and the pictures drawn in a second. */
+const smooth = (page, label, seconds = 5) =>
+  page.evaluate(
+    async ({ label, seconds }) => {
+      const video = [...document.querySelectorAll('.tile')].find((t) => t.querySelector('figcaption')?.textContent === label)?.querySelector('video');
+      const drawn = () => video.getVideoPlaybackQuality().totalVideoFrames;
+      const [from, began] = [drawn(), performance.now()];
+      await new Promise((r) => setTimeout(r, seconds * 1000));
+      return `${video.videoWidth} wide, ${((drawn() - from) / ((performance.now() - began) / 1000)).toFixed(1)} a second`;
+    },
+    { label, seconds },
+  );
+
+/** The pictures that arrive in a page, each as "wide x high, so many a second". */
+const arrives = (page) =>
+  page.evaluate(async () => {
+    const all = [];
+    for (const call of window.__calls) (await call.getStats()).forEach((s) => s.type === 'inbound-rtp' && s.kind === 'video' && s.frameWidth && all.push(`${s.frameWidth}x${s.frameHeight} ${s.framesPerSecond ?? 0}/s`));
+    return all.join(', ');
+  });
+
 try {
   const sam = await knock('Sam Lee');
   const ann = await knock('Ann Berg');
@@ -77,6 +122,26 @@ try {
   await plays(ann, 'Aina Rahman');
   step("the app's encrypted picture plays in the browser");
   await shot(ann, 'app-call');
+  if (process.env.WREN_SHOW_SCREEN) {
+    await Promise.all([plays(sam, "Aina's screen"), plays(ann, "Aina's screen")]);
+    step('the screen the app shows plays in both browsers');
+    await shot(ann, 'app-screen');
+    if (at) {
+      // The app needs a moment to hear how fast this screen is and to speed up.
+      for (let i = 0; i < +(process.env.WREN_WATCH ?? 6) / 3; i++) {
+        await sleep(3000);
+        step(`  arrives at Ann's: ${await arrives(ann)}`);
+      }
+      step(`Ann's screen redraws ${await ann.evaluate(() => new Promise((done) => { const t = []; const tick = (now) => (t.push(now), now - t[0] < 1000 ? requestAnimationFrame(tick) : done(t.length - 1)); requestAnimationFrame(tick); }))} times a second, and she gets the app's screen ${await smooth(ann, "Aina's screen")}`);
+    }
+    await ann.getByLabel('Share your screen').click();
+    await ann.getByLabel('Stop sharing your screen').waitFor();
+    step('Ann shows her screen too');
+    for (let i = 0; at && i < 4; i++) {
+      await sleep(3000);
+      step(`  arrives at Ann's: ${await arrives(ann)}`);
+    }
+  }
   await ann.getByLabel('Raise your hand').click();
 
   await heading(sam, 'You were taken out of the meeting');

@@ -317,7 +317,7 @@ function Controls({ call, extras, onLeave, children }: { call: GuestCall; extras
           {cam ? <VideoCameraIcon /> : <VideoCameraSlashIcon />}
         </RoundButton>
         {canShare && (
-          <RoundButton active={sharing} label={sharing ? 'Stop sharing your screen' : 'Share your screen'} onClick={() => run(me.setScreenShareEnabled(!sharing, { audio: true }, { name: 'screen' }), shareFailed)}>
+          <RoundButton active={sharing} label={sharing ? 'Stop sharing your screen' : 'Share your screen'} onClick={() => run(call.showScreen(!sharing), shareFailed)}>
             <MonitorArrowUpIcon />
           </RoundButton>
         )}

@@ -8,9 +8,12 @@ import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
 
 import 'call_models.dart';
+import 'call_together.dart' show CallNewcomers;
 import 'call_wire.dart';
 import 'guest_door.dart';
+import 'my_screen.dart';
 import 'recording/call_recorder.dart' show RecordableCall;
+import 'screen_smoothness.dart';
 import '../../platform/platform_info.dart' as os;
 
 /// Real calls over a LiveKit server.
@@ -98,10 +101,21 @@ class LiveKitCallConnector implements CallConnector {
   }
 }
 
-class LiveKitCallSession implements CallSession, KeyedCall, RecordableCall {
+class LiveKitCallSession with CallNewcomers implements CallSession, KeyedCall, RecordableCall {
   LiveKitCallSession._(this._room, this._startedAt, this.key, this._changeKey, [this._keySub, this._nameOf, this._who]) : _wire = CallWire(key.value.key) {
     key.addListener(_newKey);
     _state = ValueNotifier(_read());
+    // Those in the call were there before me: no greeting for them. Everyone
+    // hears what this app can show as soon as that is known, and again when
+    // the window is on another screen.
+    newcomers(_state.value);
+    if (os.isMac) _screen = MyScreen(() => unawaited(_sayScreen().catchError((Object _) {})));
+    unawaited(
+      _readsChipFormat().then((reads) {
+        _reads = reads;
+        return _sayScreen();
+      }).catchError((Object _) {}),
+    );
     _earlyOver = Timer(const Duration(seconds: 30), () => _early = null);
     _room.addListener(_sync);
     _who?.addListener(_sync);
@@ -112,11 +126,26 @@ class LiveKitCallSession implements CallSession, KeyedCall, RecordableCall {
           _endedWhy = _whyEnded(e.reason);
         }
         if (e is lk.ReconnectingEvent || e is lk.RoomAttemptReconnectEvent) _away = true;
-        if (e is lk.RoomReconnectedEvent) _away = false;
+        if (e is lk.RoomReconnectedEvent) {
+          _away = false;
+          // The line is new, and so may be how my screens are sent. And
+          // whoever lost sight of me for a moment hears about my screen again.
+          _fast.updateAll((_, share) => (share.$1, 0));
+          _retune();
+          unawaited(_sayScreen().catchError((Object _) {}));
+        }
+        // Whoever shows a screen hears what mine can show, so it is not sent
+        // faster than I can see.
+        if (e is lk.TrackSubscribedEvent && e.publication.source == lk.TrackSource.screenShareVideo) {
+          unawaited(_sayScreen(to: e.participant.identity).catchError((Object _) {}));
+        }
         if (e is lk.DataReceivedEvent && e.topic == _handTopic) _hands[e.participantIdentity] = _handIn(e.data);
         if (e is lk.DataReceivedEvent && e.topic == wireTopic) _take(e.participantIdentity, e.data);
         if (e is lk.DataReceivedEvent && e.topic == _whoTopic) unawaited(_sayName(e.participantIdentity).catchError((Object _) {}));
-        if (e is lk.ParticipantDisconnectedEvent) _hands.remove(e.participant.identity);
+        if (e is lk.ParticipantDisconnectedEvent) {
+          _hands.remove(e.participant.identity);
+          if (_watching.left(e.participant.identity)) _retune();
+        }
         // Someone new does not know my hand is up: say it again.
         if (e is lk.ParticipantConnectedEvent && _myHand) unawaited(_sayHand().catchError((Object _) {}));
         _sync();
@@ -144,6 +173,17 @@ class LiveKitCallSession implements CallSession, KeyedCall, RecordableCall {
       // for itself who a message is for.
       final to = data['to'];
       if (to != null && to != _room.localParticipant?.identity) return;
+      if (topic == screenTopic) {
+        // What a teammate's app or a guest's page says it can show.
+        if (_watching.heard(from, data)) {
+          _retune();
+          _guard();
+        }
+        // Whoever does not know mine asks for it: what I said before they
+        // could open my messages, or before their line broke, is lost.
+        if (data['ask'] == true) unawaited(_sayScreen(to: from).catchError((Object _) {}));
+        return;
+      }
       final message = CallMessage(topic: topic, from: from, data: data);
       if (_early != null && !_onlyLive.contains(topic)) _early!.add(message);
       _messages.add(message);
@@ -320,6 +360,10 @@ class LiveKitCallSession implements CallSession, KeyedCall, RecordableCall {
     if (_closed) return;
     _keep();
     _state.value = _read();
+    for (final id in newcomers(_state.value)) {
+      unawaited(_sayScreen(to: id).catchError((Object _) {}));
+    }
+    _guard();
   }
 
   lk.Participant? _find(String id) {
@@ -430,19 +474,212 @@ class LiveKitCallSession implements CallSession, KeyedCall, RecordableCall {
   Future<void> shareScreens(List<ScreenSource> sources) => _mine('Could not share your screen. Check that Wren may record the screen in ${os.privacySettingsName}.', (me) async {
     for (final source in sources) {
       if (_sources.values.any((s) => s.id == source.id && s.whole == source.whole)) continue;
-      final track = await lk.LocalVideoTrack.createScreenShareTrack(lk.ScreenShareCaptureOptions(sourceId: source.id, maxFrameRate: 15));
-      // Closing a shown window, or "Stop sharing" of the system, ends it.
-      track.mediaStreamTrack.onEnded = () => unawaited(_unshare(track));
-      try {
-        _sources[track] = source;
-        await me.publishVideoTrack(track, publishOptions: lk.VideoPublishOptions(name: source.whole ? _wholeName : _windowName));
-      } on Object {
-        _sources.remove(track);
-        await track.stop();
-        rethrow;
-      }
+      await _show(me, source, os.isMac && source.whole && await _allReadSoon() ? _fastFor(source) : null);
     }
   });
+
+  /// Shows one screen or window. With [fast] it goes through the video chip
+  /// (see `screen_smoothness.dart`), else as it always did.
+  Future<void> _show(lk.LocalParticipant me, ScreenSource source, FastShare? fast) async {
+    // A fast screen starts at its full rate and is held back after the first
+    // pictures (see [_tune]): the part of the library that makes two sizes
+    // never goes above the first limit it was given.
+    final rate = fast?.captureRate ?? FastShare.plainRate;
+    final track = await lk.LocalVideoTrack.createScreenShareTrack(
+      fast == null
+          ? lk.ScreenShareCaptureOptions(sourceId: source.id, maxFrameRate: FastShare.plainRate.toDouble())
+          : lk.ScreenShareCaptureOptions(
+              sourceId: source.id,
+              maxFrameRate: fast.captureRate.toDouble(),
+              params: lk.VideoParameters(
+                dimensions: lk.VideoDimensions(fast.width, fast.height),
+                encoding: lk.VideoEncoding(maxBitrate: fast.bitrate(rate), maxFramerate: rate),
+              ),
+            ),
+    );
+    // Closing a shown window, or "Stop sharing" of the system, ends it.
+    track.mediaStreamTrack.onEnded = () => unawaited(_unshare(track));
+    final name = source.whole ? _wholeName : _windowName;
+    try {
+      _sources[track] = source;
+      await me.publishVideoTrack(
+        track,
+        publishOptions: fast == null
+            ? lk.VideoPublishOptions(name: name)
+            : lk.VideoPublishOptions(
+                name: name,
+                videoCodec: 'h264',
+                screenShareEncoding: lk.VideoEncoding(maxBitrate: fast.bitrate(rate), maxFramerate: rate),
+                screenShareSimulcastLayers: [
+                  lk.VideoParameters(
+                    dimensions: lk.VideoDimensions(fast.width ~/ FastShare.smallBy, fast.height ~/ FastShare.smallBy),
+                    encoding: lk.VideoEncoding(maxBitrate: fast.smallBitrate(rate), maxFramerate: rate),
+                  ),
+                ],
+                // No second copy in the old format: the library would send
+                // that one without encryption. See [_guard] for who gets what.
+                backupVideoCodec: const lk.BackupVideoCodec(enabled: false),
+              ),
+      );
+    } on Object {
+      _sources.remove(track);
+      await track.stop();
+      if (fast == null) rethrow;
+      // The screen was there to take, but the fast way did not go out: show
+      // it as before, rather than not at all.
+      return _show(me, source, null);
+    }
+    if (fast == null) return;
+    _fast[track] = (fast, rate);
+    if (rate > 60) await track.setDegradationPreference(_careAt(rate));
+    _retune();
+    _guard();
+  }
+
+  Timer? _plainSoon;
+
+  /// A screen that goes through the video chip can only be read by the apps
+  /// and guest pages that said so. As soon as anyone else is in the call, it
+  /// goes on as before, in the format everyone reads.
+  void _guard() {
+    final others = _room.remoteParticipants.keys;
+    if (_closed || _fast.isEmpty || _watching.allRead(others)) {
+      _plainSoon?.cancel();
+      _plainSoon = null;
+      return;
+    }
+    // Who said no stays with it. Who just came in says it within a moment
+    // and gets that moment. An older app or page never says it.
+    if (others.any(_watching.saidNo)) {
+      _plainSoon?.cancel();
+      _plainSoon = null;
+      _goPlain();
+    } else {
+      _plainSoon ??= Timer(const Duration(seconds: 4), () {
+        _plainSoon = null;
+        if (!_closed && _fast.isNotEmpty && !_watching.allRead(_room.remoteParticipants.keys)) _goPlain();
+      });
+    }
+  }
+
+  /// Shows my fast screens again the way everyone reads them. They are new
+  /// screens for the others: gone for a moment, then back.
+  void _goPlain() {
+    final again = {for (final track in _fast.keys) track: _sources[track]};
+    _fast.clear();
+    _tuning = _tuning
+        .then(
+          (_) => _mine('Could not go on sharing your screen. Share it again.', (me) async {
+            for (final MapEntry(key: track, value: source) in again.entries) {
+              final sid = me.videoTrackPublications.where((p) => p.track == track).firstOrNull?.sid;
+              // Stopped in the meantime.
+              if (source == null || sid == null || _sources[track] != source) continue;
+              await me.removePublishedTrack(sid);
+              _sources.remove(track);
+              await _show(me, source, null);
+            }
+          }),
+        )
+        .catchError((Object _) {});
+  }
+
+  /// My screens that go through the video chip, and how fast each is sent now.
+  final _fast = <lk.LocalVideoTrack, (FastShare, int)>{};
+
+  /// How often the screens of the others redraw, as far as they said.
+  final _watching = WatchingScreens();
+
+  FastShare _fastFor(ScreenSource source) {
+    // The capture names a screen by the system's number for it, as Flutter does.
+    final display = WidgetsBinding.instance.platformDispatcher.displays.where((d) => '${d.id}' == source.id).firstOrNull;
+    return FastShare(screenHz: display?.refreshRate ?? 0, width: display?.size.width.round() ?? 0, height: display?.size.height.round() ?? 0);
+  }
+
+  /// At 60 a second the picture stays sharp, and pictures are left out when
+  /// the computer or the line cannot keep up. At 120 the library must not
+  /// slow down by itself: it goes by how long one picture takes to pack, and
+  /// the video chip works on several at once, so it would stay near 60.
+  static lk.DegradationPreference _careAt(int rate) => rate > 60 ? lk.DegradationPreference.maintainFramerateAndResolution : lk.DegradationPreference.maintainResolution;
+
+  Future<void> _tuning = Future.value();
+
+  /// Somebody with another kind of screen came or went: my screens are sent
+  /// faster or slower from now on. The capture goes on as it is.
+  void _retune() => _tuning = _tuning.then((_) => _tune()).catchError((Object _) {});
+
+  Future<void> _tune() async {
+    for (final track in _fast.keys.toList()) {
+      final now = _fast[track];
+      final sender = track.sender;
+      if (_closed || now == null || sender == null) continue;
+      final (share, sent) = now;
+      if (share.rate(_watching.all) == sent) continue;
+      await _firstPictures(sender);
+      // That took a moment: look again at what is wanted, and whether the
+      // screen is still shown.
+      final rate = share.rate(_watching.all);
+      if (_closed || !_fast.containsKey(track)) continue;
+      final settings = sender.parameters;
+      final sizes = [...?settings.encodings]..sort((a, b) => (a.scaleResolutionDownBy ?? 1).compareTo(b.scaleResolutionDownBy ?? 1));
+      // Both sizes get the same rate, see [FastShare.smallBy].
+      for (final (i, size) in sizes.indexed) {
+        size.maxFramerate = rate;
+        size.maxBitrate = i == 0 ? share.bitrate(rate) : share.smallBitrate(rate);
+      }
+      await sender.setParameters(settings);
+      await track.setDegradationPreference(_careAt(rate));
+      if (_fast.containsKey(track)) _fast[track] = (share, rate);
+    }
+  }
+
+  /// Waits until the first pictures of a screen went out, three seconds at
+  /// most (a screen on which nothing moves sends very few).
+  static Future<void> _firstPictures(rtc.RTCRtpSender sender) async {
+    for (var tries = 0; tries < 20; tries++) {
+      final said = await sender.getStats();
+      if (said.any((r) => r.type == 'outbound-rtp' && ((r.values['framesEncoded'] as num?) ?? 0) > 0)) return;
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+    }
+  }
+
+  /// The screen my window is on. Only on a Mac: showing more than 60 pictures
+  /// a second was not measured on Windows and Linux, so they do not ask for it.
+  MyScreen? _screen;
+
+  /// Whether this app can read the video chip's format. Null until asked.
+  bool? _reads;
+
+  static Future<bool> _readsChipFormat() async {
+    try {
+      final can = await rtc.getRtpReceiverCapabilities('video');
+      return can.codecs?.any((c) => c.mimeType.toLowerCase() == 'video/h264') ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  Future<void> _sayScreen({String? to}) async {
+    final reads = _reads;
+    // Said in one piece, as soon as the second half is known.
+    if (reads == null || _closed) return;
+    // Whoever did not say theirs yet is asked for it. (They know mine by
+    // then, so their answer asks nothing back.)
+    final ask = (to == null ? _room.remoteParticipants.keys : [to]).any((id) => !_watching.knows(id));
+    await send(screenTopic, {'hz': _screen?.hz ?? 0, 'h264': reads, if (ask) 'ask': true}, to: to);
+  }
+
+  /// Whether everyone else in the call reads the video chip's format. Who
+  /// did not say yet is asked, and has a second to answer.
+  Future<bool> _allReadSoon() async {
+    bool unknown() => _room.remoteParticipants.keys.any((id) => !_watching.knows(id));
+    if (unknown()) {
+      await _sayScreen().catchError((Object _) {});
+      for (var i = 0; i < 10 && unknown() && !_closed; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    }
+    return _watching.allRead(_room.remoteParticipants.keys);
+  }
 
   Future<void> _unshare(lk.LocalVideoTrack track) async {
     final sid = _room.localParticipant?.videoTrackPublications.where((p) => p.track == track).firstOrNull?.sid;
@@ -456,6 +693,7 @@ class LiveKitCallSession implements CallSession, KeyedCall, RecordableCall {
       final track = pub.track;
       await me.removePublishedTrack(pub.sid);
       _sources.remove(track);
+      _fast.remove(track);
     }
   });
 
@@ -477,6 +715,8 @@ class LiveKitCallSession implements CallSession, KeyedCall, RecordableCall {
   Future<void> leave() async {
     if (_closed) return;
     _closed = true;
+    _screen?.dispose();
+    _plainSoon?.cancel();
     _earlyOver.cancel();
     _room.removeListener(_sync);
     _who?.removeListener(_sync);
