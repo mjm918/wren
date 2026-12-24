@@ -27,10 +27,11 @@ Future<IndexResults> indexSearch({required IndexQuery query}) =>
     RustLib.instance.api.crateApiIndexIndexSearch(query: query);
 
 /// The pieces that best answer a question (`query.text`), as texts for the
-/// AI to read, best first. The filters of `query` hold for everything in
-/// the texts: only those chats and docs, people, times and kinds.
-/// `query.limit` is not used. `utc_offset_minutes` is the person's clock,
-/// for the dates in the texts.
+/// AI to read, best first. The filters of `query` pick what is found: only
+/// in those chats and docs, by those people, from those times, of those
+/// kinds. A found chat message comes with the lines around it from the
+/// same chat. `query.limit` is not used. `utc_offset_minutes` is the
+/// person's clock, for the dates in the texts.
 Future<List<IndexSource>> indexSources({
   required IndexQuery query,
   required int utcOffsetMinutes,

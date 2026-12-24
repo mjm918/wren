@@ -271,10 +271,11 @@ pub async fn index_search(query: IndexQuery) -> Res<IndexResults> {
 }
 
 /// The pieces that best answer a question (`query.text`), as texts for the
-/// AI to read, best first. The filters of `query` hold for everything in
-/// the texts: only those chats and docs, people, times and kinds.
-/// `query.limit` is not used. `utc_offset_minutes` is the person's clock,
-/// for the dates in the texts.
+/// AI to read, best first. The filters of `query` pick what is found: only
+/// in those chats and docs, by those people, from those times, of those
+/// kinds. A found chat message comes with the lines around it from the
+/// same chat. `query.limit` is not used. `utc_offset_minutes` is the
+/// person's clock, for the dates in the texts.
 pub async fn index_sources(query: IndexQuery, utc_offset_minutes: i32) -> Res<Vec<IndexSource>> {
     let found = core()?.search_sources(search_query(query), utc_offset_minutes).await?;
     Ok(found.into_iter().map(source).collect())

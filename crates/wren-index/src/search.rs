@@ -446,7 +446,9 @@ impl Index {
     /// links.
     ///
     /// A chat message comes with the messages around it, each with name
-    /// and time, because one chat line alone often says little. A doc part
+    /// and time, because one chat line alone often says little. The
+    /// filters of `query` pick which message is found; the lines around
+    /// it are from the same chat, by anyone and from any time. A doc part
     /// comes with its heading path as the title.
     ///
     /// `query.limit` is how many pieces may be looked at (0 means 12). The
@@ -470,20 +472,6 @@ impl Index {
 
         let conn = lock(&self.read);
         let tx = conn.unchecked_transaction()?;
-        // The lines around a found message go to the AI too, so they obey
-        // the same "who" and "when" as the question: nothing the person
-        // filtered out leaves in a prompt. (Chat and kind hold already:
-        // the lines are messages of the found message's own room.)
-        let around = Filter::new(
-            &tx,
-            &Query {
-                author_ids: query.author_ids.clone(),
-                from_ms: query.from_ms,
-                to_ms: query.to_ms,
-                ..Query::default()
-            },
-        )?
-        .sql("p.");
         for hit in hits {
             if room == 0 {
                 break;
@@ -503,8 +491,7 @@ impl Index {
                     (title, cut(&piece.text, limit))
                 }
                 _ => {
-                    let lines =
-                        talk_around(&tx, piece, options.neighbours as usize, offset, &around)?;
+                    let lines = talk_around(&tx, piece, options.neighbours as usize, offset)?;
                     let title = format!("{} · {}", piece.source_title, date(piece.time_ms, offset));
                     (title, fit_lines(lines, limit, &mut used))
                 }
@@ -538,14 +525,16 @@ struct Line {
 }
 
 /// The found message with up to `neighbours` messages before and after it
-/// from the same room, in time order. `only` is more SQL conditions for
-/// those messages (table `p`), from [`Filter::sql`]: "" for none.
+/// from the same room, in time order.
+///
+/// The filters of a question (who, when) pick the message that is found.
+/// They do not hold for these lines: an answer like "yes, do it" says
+/// nothing without the question before it, whoever asked it.
 fn talk_around(
     conn: &Connection,
     piece: &Piece,
     neighbours: usize,
     offset: UtcOffset,
-    only: &str,
 ) -> Result<Vec<Line>> {
     let line = |id: String, name: String, time_ms: i64, text: String, distance: usize| {
         let name = one_line(&name);
@@ -583,14 +572,18 @@ fn talk_around(
     let message = PieceKind::Message.code();
 
     for before in [true, false] {
-        let (side, order) = if before { ("<", "DESC") } else { (">", "ASC") };
-        let sql = format!(
+        let sql = if before {
             "SELECT p.id, a.name, p.time_ms, p.text FROM piece p JOIN author a ON a.n = p.author
              WHERE p.source = ?1 AND p.kind = ?2 AND p.text != ''
-               AND (p.time_ms {side} ?3 OR (p.time_ms = ?3 AND p.n {side} ?4)){only}
-             ORDER BY p.time_ms {order}, p.n {order} LIMIT ?5"
-        );
-        let mut stmt = conn.prepare_cached(&sql)?;
+               AND (p.time_ms < ?3 OR (p.time_ms = ?3 AND p.n < ?4))
+             ORDER BY p.time_ms DESC, p.n DESC LIMIT ?5"
+        } else {
+            "SELECT p.id, a.name, p.time_ms, p.text FROM piece p JOIN author a ON a.n = p.author
+             WHERE p.source = ?1 AND p.kind = ?2 AND p.text != ''
+               AND (p.time_ms > ?3 OR (p.time_ms = ?3 AND p.n > ?4))
+             ORDER BY p.time_ms ASC, p.n ASC LIMIT ?5"
+        };
+        let mut stmt = conn.prepare_cached(sql)?;
         let mut rows = stmt.query(params![
             source,
             message,

@@ -34,8 +34,9 @@ class AskEverythingController extends Notifier<AiChatState> {
     return const AiChatState();
   }
 
-  /// With [within] the answer comes only from what that search may find:
-  /// its chats and docs, people, time and kind. (Its text is not used.)
+  /// With [within] the answer comes from what that search may find: its
+  /// chats and docs, people, time and kind. A found chat message is read
+  /// with the lines around it. (The text of [within] is not used.)
   Future<void> ask(String question, {SearchQuery? within}) async {
     final q = question.trim();
     final ai = ref.read(aiServiceProvider);

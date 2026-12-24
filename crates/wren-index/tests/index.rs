@@ -1833,7 +1833,7 @@ fn context_blocks_for_an_ai_question() {
 }
 
 #[test]
-fn the_lines_around_a_found_message_obey_who_and_when() {
+fn who_and_when_pick_what_is_found_and_the_lines_around_it_stay() {
     let dir = tempfile::tempdir().unwrap();
     let index = open(dir.path());
     let base = 1_772_590_500_000; // 2026-03-04 02:15 UTC
@@ -1841,76 +1841,80 @@ fn the_lines_around_a_found_message_obey_who_and_when() {
     index
         .upsert(&[
             msg("$a", ROOM_LAUNCH, WEI, base, "Morning all"),
-            msg("$b", ROOM_LAUNCH, AINA, base + minute, "Morning Wei"),
+            msg(
+                "$b",
+                ROOM_LAUNCH,
+                WEI,
+                base + minute,
+                "Are we still on track?",
+            ),
             msg(
                 "$c",
                 ROOM_LAUNCH,
                 AINA,
                 base + 2 * minute,
-                "We launch version 2.0 on Friday.",
+                "Yes. We launch version 2.0 on Friday.",
             ),
             msg(
                 "$d",
                 ROOM_LAUNCH,
                 WEI,
                 base + 3 * minute,
-                "My card number is 4444.",
+                "Great, I will tell support.",
             ),
             msg("$e", ROOM_LAUNCH, AINA, base + 4 * minute, "Thanks!"),
         ])
         .unwrap();
-    let ask = |query: Query| -> String {
-        let got = index
+    let ask = |query: Query| {
+        index
             .context_for(&query, ContextOptions::default())
-            .unwrap();
-        assert_eq!(got.len(), 1, "{got:?}");
-        got[0].text.clone()
+            .unwrap()
     };
     let question = "launch version friday";
+    let whole_talk = "wei (2026-03-04 02:15): Morning all\n\
+         wei (2026-03-04 02:16): Are we still on track?\n\
+         aina (2026-03-04 02:17): Yes. We launch version 2.0 on Friday.\n\
+         wei (2026-03-04 02:18): Great, I will tell support.\n\
+         aina (2026-03-04 02:19): Thanks!";
 
-    // No filter: the lines of everyone around it.
-    let all = ask(Query::new(question));
-    assert_eq!(all.lines().count(), 5, "{all}");
-    assert!(all.contains("card number"));
-
-    // Only Aina: nothing Wei wrote is in the text for the AI.
+    // Only Aina: her message is found, and it still comes with the
+    // question it answers and what was said after it.
     let aina = ask(Query {
         author_ids: vec![AINA.into()],
         ..Query::new(question)
     });
-    assert_eq!(
-        aina,
-        "aina (2026-03-04 02:16): Morning Wei\n\
-         aina (2026-03-04 02:17): We launch version 2.0 on Friday.\n\
-         aina (2026-03-04 02:19): Thanks!"
-    );
+    assert_eq!(aina.len(), 1, "{aina:?}");
+    assert_eq!(aina[0].piece_id, "$c");
+    assert_eq!(aina[0].text, whole_talk);
 
-    // Only up to the found message: nothing that came later.
-    let early = ask(Query {
-        to_ms: Some(base + 2 * minute),
-        ..Query::new(question)
-    });
-    assert_eq!(early.lines().count(), 3, "{early}");
-    assert!(!early.contains("card number") && !early.contains("Thanks"));
-    // Only from the found message on: nothing from before.
-    let late = ask(Query {
-        from_ms: Some(base + 2 * minute),
-        ..Query::new(question)
-    });
-    assert_eq!(late.lines().count(), 3, "{late}");
-    assert!(!late.contains("Morning"));
+    // Only from the found message on, or only up to it: the same.
+    for query in [
+        Query {
+            from_ms: Some(base + 2 * minute),
+            ..Query::new(question)
+        },
+        Query {
+            to_ms: Some(base + 2 * minute),
+            ..Query::new(question)
+        },
+    ] {
+        let got = ask(query);
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got[0].text, whole_talk);
+    }
 
-    // Someone who wrote nothing that fits: no text at all.
-    let none = index
-        .context_for(
-            &Query {
-                author_ids: vec!["@nobody:wren.test".into()],
-                ..Query::new(question)
-            },
-            ContextOptions::default(),
-        )
-        .unwrap();
-    assert!(none.is_empty());
+    // The boxes pick what is found. Wei did not write it, and it is not
+    // from before that morning: then there is nothing to read.
+    assert!(ask(Query {
+        author_ids: vec![WEI.into()],
+        ..Query::new(question)
+    })
+    .is_empty());
+    assert!(ask(Query {
+        to_ms: Some(base + minute),
+        ..Query::new(question)
+    })
+    .is_empty());
 }
 
 #[test]

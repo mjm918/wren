@@ -1,3 +1,11 @@
+## New in 0.3.1
+
+- **Ask AI** in the search window reads the chat lines around what it found
+  again, also when you picked a person or a time. The boxes choose what is
+  found; the few lines around it come along, so the AI sees the question an
+  answer belongs to. In 0.3.0 it only saw lines that matched the boxes, and
+  its answers could miss that.
+
 ## New in 0.3.0
 
 - **Search.** Press ⌘K and type. Wren finds every message and doc you can

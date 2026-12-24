@@ -264,10 +264,10 @@ abstract class SearchIndex {
   Future<void> setSmartSearch(bool on);
 
   /// The pieces that best answer a question, for Ask AI, best first. The
-  /// question is `query.text`. The filters of [query] hold for every word
-  /// in the texts, also for the chat lines around a found message: what
-  /// the person filtered out is not handed to an AI. `query.limit` is not
-  /// used.
+  /// question is `query.text`. The filters of [query] pick what is found.
+  /// A found chat message comes with the lines around it from the same
+  /// chat, whoever wrote them: an answer says little without the question
+  /// before it. `query.limit` is not used.
   Future<List<AiSource>> sourcesFor(SearchQuery query);
 }
 

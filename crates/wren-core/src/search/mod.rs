@@ -794,10 +794,11 @@ impl WrenCore {
     /// read, best first and cut to a size that fits a prompt.
     ///
     /// `query.text` is the question. Its filters (chats and docs, people,
-    /// time, kind) hold for everything in the texts, also for the chat
-    /// lines around a found message: what the person filtered out is not
-    /// handed to an AI. `query.limit` is not used. `utc_offset_minutes`
-    /// is the person's clock (Malaysia: 480), for the dates in the texts.
+    /// time, kind) pick what is found. A found chat message comes with
+    /// the lines around it from the same chat, by anyone and from any
+    /// time: an answer says little without the question before it.
+    /// `query.limit` is not used. `utc_offset_minutes` is the person's
+    /// clock (Malaysia: 480), for the dates in the texts.
     pub async fn search_sources(
         &self,
         query: SearchQuery,
