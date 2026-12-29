@@ -1,3 +1,13 @@
+## New in 0.4.2
+
+- **The icons in the sidebar** have the same blue as the main buttons.
+- **Signing out** could leave the chats of the old account in the list, when
+  the list was just being filled. Now it stays empty.
+- **Two people who open the same new room at the same moment** always end up
+  in one room. In rare cases each got a room of their own.
+- **Tasks, events and docs you saved a moment ago** are always there when the
+  list is loaded again right after.
+
 ## New in 0.4.1
 
 Fixes for search:

@@ -1677,6 +1677,12 @@ async fn t09_logout_wipes_local_data() {
                 list.is_empty().then_some(())
             })
             .await;
+        // And it stays so: nothing of the old session comes in late.
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        let late = Seen::new(a.core.watch_rooms())
+            .wait_latest("the room list", |list| Some(list.len()))
+            .await;
+        assert_eq!(late, 0, "rooms came back after sign-out");
         // Calls that need a user say so, and there is nothing to restore.
         assert_eq!(
             a.core.send_text(&room_id, "hi").await,
@@ -2277,6 +2283,133 @@ async fn t13_shared_room_by_alias() {
                 .await;
             assert_eq!(state, SyncState::Running);
         }
+
+        t("shutdown", a.core.shutdown()).await;
+        t("shutdown", b.core.shutdown()).await;
+    })
+    .await;
+}
+
+/// What this device stored a moment ago is in its next load, also when the
+/// sync has not brought it back yet.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn t20_own_app_events_are_in_the_next_load() {
+    run(async {
+        let a = register("a20").await;
+        let b = register("b20").await;
+        let room_id = shared_room(&a, &b, "Own").await;
+        let kind = wren_core::app_type("test.own");
+        let load = || async {
+            let events = t("load", a.core.load_app_events(&room_id, &kind))
+                .await
+                .unwrap();
+            events.into_iter().map(|e| e.event_id).collect::<Vec<_>>()
+        };
+
+        let mut ids = Vec::new();
+        for n in 0..10 {
+            let content = format!(r#"{{"n":{n}}}"#);
+            let id = t("send", a.core.send_app_event(&room_id, &kind, &content))
+                .await
+                .unwrap();
+            ids.push(id);
+            assert_eq!(load().await, ids, "right after sending {n}");
+        }
+        // One that is deleted right after it was sent does not come back.
+        let gone = t("send", a.core.send_app_event(&room_id, &kind, "{}"))
+            .await
+            .unwrap();
+        t("redact", a.core.redact_event(&room_id, &gone))
+            .await
+            .unwrap();
+        assert_eq!(load().await, ids, "after a delete");
+
+        // Later, when the sync has brought all of it: the same list, in the
+        // same order, nothing twice. And the same for the other person.
+        t("B loads", async {
+            loop {
+                let events = b.core.load_app_events(&room_id, &kind).await.unwrap();
+                if events.iter().map(|e| &e.event_id).eq(ids.iter()) {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            }
+        })
+        .await;
+        assert_eq!(load().await, ids, "later");
+
+        t("shutdown", a.core.shutdown()).await;
+        t("shutdown", b.core.shutdown()).await;
+    })
+    .await;
+}
+
+/// Tuwunel can give one new address to two people who ask at the same
+/// moment: both are told "yes", and the address ends up with the last one.
+/// Here the address of A's new room moves to a room of B right after A got
+/// it. A has to end up in B's room too.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn t21_shared_room_whose_address_moves() {
+    run(async {
+        let a = register("a21").await;
+        let b = register("b21").await;
+        let server_name = a.user_id().split_once(':').unwrap().1.to_owned();
+        let name = format!("wren-moves-{}", random_hex(6));
+        let other = format!("wren-other-{}", random_hex(6));
+        let theirs = t("B's room", b.core.open_shared_room(&other, "Moves", None))
+            .await
+            .unwrap();
+
+        let path = format!(
+            "{}/_matrix/client/v3/directory/room/{}",
+            homeserver(),
+            urlencode(&format!("#{name}:{server_name}"))
+        );
+        let move_it = async {
+            // Wait until the address is there, then point it to B's room.
+            loop {
+                let found = http().get(&path).send().await.unwrap();
+                if found.status().is_success() {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(3)).await;
+            }
+            let gone = http()
+                .delete(&path)
+                .bearer_auth(a.access_token())
+                .send()
+                .await
+                .unwrap();
+            assert!(gone.status().is_success(), "{gone:?}");
+            let put = http()
+                .put(&path)
+                .bearer_auth(b.access_token())
+                .json(&serde_json::json!({ "room_id": theirs }))
+                .send()
+                .await
+                .unwrap();
+            assert!(put.status().is_success(), "{put:?}");
+        };
+        let (mine, ()) = t("A opens", async {
+            tokio::join!(a.core.open_shared_room(&name, "Moves", None), move_it)
+        })
+        .await;
+        assert_eq!(mine.unwrap(), theirs);
+        // A is in that one room only, and stays with it.
+        let mut rooms = Seen::new(a.core.watch_rooms());
+        rooms
+            .wait_latest("A is in B's room only", |rooms| {
+                let mut named = rooms.iter().filter(|r| r.name == "Moves");
+                (named.next().is_some_and(|r| r.id == theirs) && named.next().is_none())
+                    .then_some(())
+            })
+            .await;
+        assert_eq!(
+            t("A opens again", a.core.open_shared_room(&name, "x", None))
+                .await
+                .unwrap(),
+            theirs
+        );
 
         t("shutdown", a.core.shutdown()).await;
         t("shutdown", b.core.shutdown()).await;

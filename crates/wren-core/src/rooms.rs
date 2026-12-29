@@ -3,7 +3,7 @@
 use std::{
     collections::{BTreeSet, HashSet},
     sync::{Arc, Mutex as StdMutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use futures::{pin_mut, FutureExt, StreamExt};
@@ -54,6 +54,13 @@ use crate::{
 /// How long a call waits for the first sync when it asks for a room that is
 /// not known yet.
 const FIRST_SYNC_WAIT: Duration = Duration::from_secs(20);
+
+/// Tuwunel looks whether an address is free and takes it in two steps. When
+/// two people ask for the same new address at the same moment, both can be
+/// told "yes", and the address stays with the last one. This long after our
+/// "yes" that is over, and looking again tells which room it is. (Measured
+/// on a busy server: 10 ms at most.)
+const ADDRESS_SETTLE: Duration = Duration::from_millis(250);
 
 /// More rooms than anyone has; the room list is never cut short.
 const ROOM_LIST_PAGE_SIZE: usize = 100_000;
@@ -151,7 +158,7 @@ impl WrenCore {
                         session.remember_shared_room(&alias, &found.room_id).await;
                         return Ok(found.room_id.to_string());
                     }
-                    return session.join_shared_room(&alias).await;
+                    return session.join_shared_room(&alias, None).await;
                 }
                 Err(error) if error.client_api_error_kind() == Some(&ErrorKind::NotFound) => {}
                 Err(error) => {
@@ -173,8 +180,9 @@ impl WrenCore {
             // looks simpler, but the server (Tuwunel) then checks "is the
             // address free?" long before it takes it, so two people who
             // open a new address at the same moment would each get a room
-            // of their own. Taking the address is one quick step: one of
-            // the two wins, the other is told "taken".
+            // of their own. Taking the address is a quick step: nearly
+            // always one of the two wins, and the other is told "taken".
+            // For the rest see [ADDRESS_SETTLE].
             let mut request = assign!(CreateRoomRequest::new(), {
                 preset: Some(RoomPreset::PublicChat),
                 visibility: Visibility::Private,
@@ -205,6 +213,7 @@ impl WrenCore {
                 .client
                 .create_room_alias(&alias, room.room_id())
                 .await;
+            let taken_at = Instant::now();
             // Whatever the answer was: the room the address points to now
             // is the shared room.
             let winner = session.client.resolve_room_alias(&alias).await;
@@ -215,7 +224,7 @@ impl WrenCore {
                     // join theirs.
                     tracing::debug!(%alias, "the shared room was just made by someone else");
                     discard_room(&room).await;
-                    return session.join_shared_room(&alias).await;
+                    return session.join_shared_room(&alias, Some(taken_at)).await;
                 }
                 (Err(error), Err(_)) => {
                     discard_room(&room).await;
@@ -237,8 +246,9 @@ impl WrenCore {
             }
 
             wait_until_synced(&session, room.room_id()).await;
-            session.remember_shared_room(&alias, room.room_id()).await;
-            Ok(room.room_id().to_string())
+            session
+                .settle_shared_room(&alias, room, Some(taken_at))
+                .await
         })
         .await
     }
@@ -545,10 +555,50 @@ impl Session {
         (room.state() == RoomState::Joined).then_some(room_id)
     }
 
-    async fn join_shared_room(&self, alias: &RoomAliasId) -> Result<String> {
+    /// Joins the room [alias] points to. [taken_at] as in
+    /// [Self::settle_shared_room].
+    async fn join_shared_room(
+        &self,
+        alias: &RoomAliasId,
+        taken_at: Option<Instant>,
+    ) -> Result<String> {
+        let room = self.join_by_alias(alias).await?;
+        self.settle_shared_room(alias, room, taken_at).await
+    }
+
+    async fn join_by_alias(&self, alias: &RoomAliasId) -> Result<Room> {
         let target: &RoomOrAliasId = alias.into();
         let room = self.client.join_room_by_id_or_alias(target, &[]).await?;
         wait_until_synced(self, room.room_id()).await;
+        Ok(room)
+    }
+
+    /// The last step of opening a shared room we are in now: looks once more
+    /// where [alias] points to, and goes there when that is another room.
+    /// [taken_at]: when the address was asked for, if it was new just now;
+    /// then this waits until it cannot move any more.
+    async fn settle_shared_room(
+        &self,
+        alias: &RoomAliasId,
+        mut room: Room,
+        taken_at: Option<Instant>,
+    ) -> Result<String> {
+        if let Some(taken_at) = taken_at {
+            tokio::time::sleep(ADDRESS_SETTLE.saturating_sub(taken_at.elapsed())).await;
+        }
+        match self.client.resolve_room_alias(alias).await {
+            Ok(found) if found.room_id != room.room_id() => {
+                tracing::debug!(%alias, "the address moved to the room of someone else");
+                let theirs = self.join_by_alias(alias).await?;
+                if theirs.room_id() != room.room_id() {
+                    discard_room(&room).await;
+                }
+                room = theirs;
+            }
+            Ok(_) => {}
+            // Nothing says that the room is wrong. Keep it.
+            Err(error) => tracing::debug!(%error, "could not look at the room address again"),
+        }
         self.remember_shared_room(alias, room.room_id()).await;
         Ok(room.room_id().to_string())
     }

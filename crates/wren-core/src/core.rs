@@ -17,7 +17,7 @@ use matrix_sdk::{
             session::get_login_types::v3::LoginType,
             uiaa::{AuthData, AuthType, Dummy, RegistrationToken},
         },
-        assign, OwnedRoomId, OwnedUserId,
+        assign, OwnedEventId, OwnedRoomId, OwnedUserId,
     },
     Client, SessionChange, SessionMeta, SessionTokens, SqliteStoreConfig,
 };
@@ -39,6 +39,10 @@ use crate::{
     verification::VerificationFlow,
     WrenStream,
 };
+
+/// How long the end of a session waits for its background work to end. It
+/// takes a moment only; this is for work that hangs.
+const TASKS_END_WAIT: Duration = Duration::from_secs(5);
 
 /// How long single sign-on waits for the browser before giving up.
 const SSO_TIMEOUT: Duration = Duration::from_secs(600);
@@ -120,7 +124,7 @@ impl Drop for Inner {
         // should call `shutdown()` themselves before they quit.
         let session = self.session.write().ok().and_then(|mut guard| guard.take());
         if let Some(session) = session {
-            session.abort_tasks();
+            session.tasks.abort();
             if let Ok(handle) = tokio::runtime::Handle::try_current() {
                 handle.spawn(async move { stop_sync(&session.sync_service).await });
             }
@@ -156,6 +160,9 @@ pub(crate) struct Session {
     /// App events this device deleted. The server confirms a delete a
     /// moment later; until then this keeps them out of `load_app_events`.
     pub(crate) deleted_app_events: StdMutex<HashSet<String>>,
+    /// Per room: app events this device sent, oldest first, that the sync
+    /// has not brought back yet. `load_app_events` adds them.
+    pub(crate) sent_app_events: StdMutex<HashMap<OwnedRoomId, Vec<OwnedEventId>>>,
     /// Per room: how many people were in it (joined, invited) when we last
     /// made sure we know everybody's devices. See `check_member_devices`.
     pub(crate) device_checks: StdMutex<HashMap<OwnedRoomId, (u64, u64)>>,
@@ -169,29 +176,53 @@ pub(crate) struct Session {
     /// take over (see `search::key_stream`). Gone once search took it, or
     /// found that it is turned off.
     pub(crate) early_keys: StdMutex<Option<crate::search::KeyStream>>,
-    tasks: StdMutex<Vec<JoinHandle<()>>>,
+    tasks: Tasks,
 }
 
-impl Session {
-    pub(crate) fn spawn(&self, fut: impl std::future::Future<Output = ()> + Send + 'static) {
+/// The background work of one session.
+#[derive(Default)]
+struct Tasks(StdMutex<Vec<JoinHandle<()>>>);
+
+impl Tasks {
+    fn spawn(&self, fut: impl std::future::Future<Output = ()> + Send + 'static) {
         let handle = tokio::spawn(fut);
-        if let Ok(mut tasks) = self.tasks.lock() {
+        if let Ok(mut tasks) = self.0.lock() {
             tasks.retain(|t| !t.is_finished());
             tasks.push(handle);
         }
     }
 
-    fn abort_tasks(&self) {
-        if let Ok(mut tasks) = self.tasks.lock() {
-            for task in tasks.drain(..) {
-                task.abort();
-            }
+    /// Tells all work to stop. Work that is in the middle of a step still
+    /// ends that step, and can send something after this returned.
+    fn abort(&self) -> Vec<JoinHandle<()>> {
+        let tasks = match self.0.lock() {
+            Ok(mut tasks) => std::mem::take(&mut *tasks),
+            Err(_) => Vec::new(),
+        };
+        for task in &tasks {
+            task.abort();
         }
+        tasks
+    }
+
+    /// Stops all work and waits until it has ended: after this it sends
+    /// nothing any more. Not for use inside such work.
+    async fn stop(&self) {
+        let ended = futures::future::join_all(self.abort());
+        if tokio::time::timeout(TASKS_END_WAIT, ended).await.is_err() {
+            tracing::warn!("some background work did not end in time");
+        }
+    }
+}
+
+impl Session {
+    pub(crate) fn spawn(&self, fut: impl std::future::Future<Output = ()> + Send + 'static) {
+        self.tasks.spawn(fut);
     }
 
     async fn stop(&self) {
         stop_sync(&self.sync_service).await;
-        self.abort_tasks();
+        self.tasks.stop().await;
         self.timelines.lock().await.clear();
         if let Ok(mut flows) = self.verifications.lock() {
             flows.clear();
@@ -201,7 +232,7 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        self.abort_tasks();
+        self.tasks.abort();
     }
 }
 
@@ -687,12 +718,13 @@ impl WrenCore {
             verifications: StdMutex::new(HashMap::new()),
             rooms_ready: watch::Sender::new(false),
             deleted_app_events: StdMutex::new(HashSet::new()),
+            sent_app_events: StdMutex::new(HashMap::new()),
             device_checks: StdMutex::new(HashMap::new()),
             signals: crate::signals::Signals::new(),
             forget_types: Arc::new(StdMutex::new(BTreeSet::new())),
             forget_watch: std::sync::atomic::AtomicBool::new(false),
             early_keys: StdMutex::new(Some(early_keys)),
-            tasks: StdMutex::new(Vec::new()),
+            tasks: Tasks::default(),
         });
         crate::signals::listen(&client, session.signals.clone());
         let channels = self.inner.channels.clone();
@@ -1033,6 +1065,29 @@ mod tests {
             next_registration_stage([&captcha[..]].into_iter(), &[]),
             None
         );
+    }
+
+    /// Signing out empties the room list. Work that was in the middle of a
+    /// step must not fill it again after that.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn stopped_work_sends_nothing_any_more() {
+        let rooms = watch::Sender::new(0);
+        let (busy, mut is_busy) = tokio::sync::mpsc::channel(1);
+        let tasks = Tasks::default();
+        let sender = rooms.clone();
+        tasks.spawn(async move {
+            busy.send(()).await.unwrap();
+            // A long step without a pause, on a slow computer.
+            std::thread::sleep(Duration::from_millis(300));
+            sender.send_replace(7);
+            std::future::pending::<()>().await;
+        });
+        tasks.spawn(std::future::pending());
+        is_busy.recv().await.unwrap();
+        tasks.stop().await;
+        rooms.send_replace(0);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(*rooms.borrow(), 0);
     }
 
     #[test]

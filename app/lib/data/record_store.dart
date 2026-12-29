@@ -60,10 +60,17 @@ class MemoryRecordStore implements RecordStore {
   List<Record> _snapshot(String kind) => List.unmodifiable(_data[kind]?.values ?? const <Record>[]);
 
   @override
-  Stream<List<Record>> watch(String kind) async* {
-    yield _snapshot(kind);
-    yield* _changes.stream.where((k) => k == kind).map((_) => _snapshot(kind));
-  }
+  Stream<List<Record>> watch(String kind) => Stream.multi((c) {
+        // Listens before anything is handed out: a change made right after
+        // the first list must not be missed.
+        final changes = _changes.stream.where((k) => k == kind).listen((_) => c.add(_snapshot(kind)), onDone: c.close);
+        c
+          // Nobody has to wait for this.
+          ..onCancel = () {
+            changes.cancel();
+          }
+          ..add(_snapshot(kind));
+      });
 
   @override
   Future<List<Record>> list(String kind) async => _snapshot(kind);

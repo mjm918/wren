@@ -150,7 +150,8 @@ class SidebarRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(icon, size: 16, color: quiet ? t.t2 : t.accentText),
+            // The same colour as the main button of a page.
+            Icon(icon, size: 16, color: quiet ? t.t2 : t.accent),
             const SizedBox(width: 9),
             Expanded(
               child: Text(

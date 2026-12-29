@@ -11,7 +11,8 @@ use matrix_sdk::{
     event_cache::{EventsOrigin, RoomEventCacheUpdate, TimelineVectorDiffs},
     room::MessagesOptions,
     ruma::{
-        events::room::encrypted::OriginalSyncRoomEncryptedEvent, OwnedEventId, OwnedRoomId, UInt,
+        events::room::encrypted::OriginalSyncRoomEncryptedEvent, EventId, OwnedEventId,
+        OwnedRoomId, UInt,
     },
     Room,
 };
@@ -24,6 +25,7 @@ use tokio_stream::wrappers::UnboundedReceiverStream;
 use crate::{
     app_type,
     convert::is_app_event_type,
+    core::Session,
     error::{Result, WrenError},
     timeline::parse_event_id,
     types::*,
@@ -76,7 +78,13 @@ impl WrenCore {
             let room = session.room(room_id).await?;
             session.check_member_devices(&room).await;
             let result = room.send_raw(event_type, content).await?;
-            Ok(result.response.event_id.to_string())
+            let event_id = result.response.event_id;
+            if let Ok(mut sent) = session.sent_app_events.lock() {
+                sent.entry(room.room_id().to_owned())
+                    .or_default()
+                    .push(event_id.clone());
+            }
+            Ok(event_id.to_string())
         })
         .await
     }
@@ -88,6 +96,9 @@ impl WrenCore {
     /// downloaded again. On a new device this works once the keys are there
     /// (after [`recover`](WrenCore::recover) or a device check); events that
     /// still cannot be decrypted are left out.
+    ///
+    /// What this device sent itself is always in it, also when the sync has
+    /// not brought it back yet.
     pub async fn load_app_events(&self, room_id: &str, type_prefix: &str) -> Result<Vec<AppEvent>> {
         crate::boxed(async move {
             let session = self.session()?;
@@ -100,13 +111,16 @@ impl WrenCore {
                 let _guard = session.paginate_lock.lock().await;
                 load_history_from_cache(&room).await
             };
-            let events = match history {
+            let mut events = match history {
                 Ok(events) => events,
                 Err(error) => {
                     tracing::warn!(%error, "event cache could not load the history, asking the server");
                     load_history_from_server(&room).await?
                 }
             };
+
+            // Newer than all of these: what this device sent a moment ago.
+            events.extend(sent_but_not_synced(&session, &room, &events).await);
 
             // First pass: which events were deleted? Start with the ones
             // this device deleted itself a moment ago.
@@ -296,6 +310,41 @@ async fn load_history_from_cache(room: &Room) -> Result<Vec<TimelineEvent>> {
         }
     }
     Ok(room_cache.events().await?)
+}
+
+/// The app events this device sent that are not in `history` yet, oldest
+/// first, straight from the server. Those that are in it are forgotten.
+async fn sent_but_not_synced(
+    session: &Session,
+    room: &Room,
+    history: &[TimelineEvent],
+) -> Vec<TimelineEvent> {
+    let missing = match session.sent_app_events.lock() {
+        Ok(mut all) => {
+            let Some(sent) = all.get_mut(room.room_id()) else {
+                return Vec::new();
+            };
+            let known: HashSet<&EventId> = history
+                .iter()
+                .filter_map(|event| event.event_id())
+                .collect();
+            sent.retain(|id| !known.contains(&**id));
+            let missing = sent.clone();
+            if missing.is_empty() {
+                all.remove(room.room_id());
+            }
+            missing
+        }
+        Err(_) => return Vec::new(),
+    };
+    let mut events = Vec::with_capacity(missing.len());
+    for id in missing {
+        match room.event(&id, None).await {
+            Ok(event) => events.push(event),
+            Err(error) => tracing::warn!(%error, "could not load an event sent a moment ago"),
+        }
+    }
+    events
 }
 
 /// Plan B: the whole history straight from the server (`/messages`).

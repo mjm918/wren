@@ -5,6 +5,9 @@ import 'package:wren/features/contacts/contacts_screen.dart';
 import 'package:wren/features/docs/docs_screen.dart';
 import 'package:wren/main.dart';
 import 'package:wren/shell/app_shell.dart';
+import 'package:wren/shell/sidebar.dart';
+import 'package:wren/state/app_state.dart';
+import 'package:wren/theme/tokens.dart';
 
 Future<void> _open(WidgetTester tester) async {
   tester.view.devicePixelRatio = 1;
@@ -46,6 +49,16 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Daniel Okafor'), findsNothing);
     expect(find.text('design'), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('The icons of the sidebar have the colour of the main buttons', (tester) async {
+    await _open(tester);
+    final icons = tester.widgetList<Icon>(find.descendant(of: find.byType(Sidebar), matching: find.byType(Icon)));
+    final accent = tester.element(find.byType(Sidebar)).wt.accent;
+    for (final section in Section.values) {
+      expect(icons.firstWhere((i) => i.icon == section.icon).color, accent, reason: section.label);
+    }
     await _close(tester);
   });
 
