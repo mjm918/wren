@@ -6,7 +6,8 @@
 //! one, and a removal before the text it removes. The calls here take the
 //! versions in any order and always end with the same result:
 //!
-//! - the newest edit by the writer wins, whatever came first;
+//! - the newest edit by the writer wins, whatever came first, also when
+//!   somebody else sent an "edit" of the same message;
 //! - the time and the writer stay those of the first version;
 //! - a message that was removed for good never comes back.
 
@@ -146,7 +147,9 @@ impl Index {
     ///   and comes from the person who wrote the message. The time and the
     ///   writer of the message stay. An older edit changes nothing.
     /// - An edit of a message we do not have yet is stored as the message.
-    ///   When the first version comes later, it only sets the time.
+    ///   When the first version comes later, it only sets the time. If it
+    ///   turns out that somebody else wrote the message, the newest edit by
+    ///   that person takes the place, or else the first version itself.
     /// - A message or an edit that was removed with
     ///   [`delete_for_good`](Index::delete_for_good) is skipped.
     ///
@@ -191,6 +194,9 @@ impl Index {
             }
             tx.prepare_cached("INSERT OR IGNORE INTO gone(source, id) VALUES(?1, ?2)")?
                 .execute([source_id, id.as_str()])?;
+            // Edits that wait for their message, or the edit itself.
+            tx.prepare_cached("DELETE FROM early WHERE source = ?1 AND (id = ?2 OR rev_id = ?2)")?
+                .execute([source_id, id.as_str()])?;
             // The message itself.
             let own: Option<(i64, i64, String)> = tx
                 .prepare_cached(
@@ -232,8 +238,81 @@ impl Index {
     }
 }
 
-/// Stores one version by the rules of [`Index::upsert_messages`]. True
-/// when the index changed.
+/// Remembers an edit until the first version of its message is read. Of one
+/// person only the newest edit is kept.
+fn keep_early(tx: &Transaction<'_>, version: &MessageVersion) -> Result<()> {
+    tx.prepare_cached(
+        "INSERT INTO early(source, id, author, rev, rev_id, text) VALUES(?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT(source, id, author) DO UPDATE SET
+             rev = excluded.rev, rev_id = excluded.rev_id, text = excluded.text
+         WHERE (excluded.rev, excluded.rev_id) > (rev, rev_id)",
+    )?
+    .execute(params![
+        version.piece.source_id,
+        version.piece.id,
+        version.piece.author_id,
+        version.rev(),
+        version.edit_id,
+        version.piece.text
+    ])?;
+    Ok(())
+}
+
+/// True while edits of this message wait for its first version.
+fn has_early(tx: &Transaction<'_>, source_id: &str, id: &str) -> Result<bool> {
+    Ok(tx
+        .prepare_cached("SELECT 1 FROM early WHERE source = ?1 AND id = ?2 LIMIT 1")?
+        .query_row([source_id, id], |_| Ok(()))
+        .optional()?
+        .is_some())
+}
+
+/// The first version is here, so the writer is known: gives the newest edit
+/// by the writer that came before it (its order, its id and its text), and
+/// forgets all edits that waited.
+fn take_early(tx: &Transaction<'_>, first: &Piece) -> Result<Option<(i64, String, String)>> {
+    let own = tx
+        .prepare_cached(
+            "SELECT rev, rev_id, text FROM early WHERE source = ?1 AND id = ?2 AND author = ?3",
+        )?
+        .query_row(
+            [
+                first.source_id.as_str(),
+                first.id.as_str(),
+                first.author_id.as_str(),
+            ],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+    tx.prepare_cached("DELETE FROM early WHERE source = ?1 AND id = ?2")?
+        .execute([first.source_id.as_str(), first.id.as_str()])?;
+    Ok(own)
+}
+
+/// Stores the first version of a message, with the text of the writer's own
+/// edit when one came earlier. Gives back the text that is stored now.
+fn put_first(
+    tx: &Transaction<'_>,
+    piece: &Piece,
+    early: Option<(i64, String, String)>,
+    numbers: &mut Numbers,
+) -> Result<String> {
+    let Some((rev, rev_id, text)) = early else {
+        let (n, _) = put(tx, piece, numbers)?;
+        set_rev(tx, n, 0, "")?;
+        return Ok(piece.text.clone());
+    };
+    // Like every edit: the new text stands alone, without borrowed words.
+    let edited = Piece {
+        text,
+        context: String::new(),
+        ..piece.clone()
+    };
+    let (n, _) = put(tx, &edited, numbers)?;
+    set_rev(tx, n, rev, &rev_id)?;
+    Ok(edited.text)
+}
+
 /// The context of a message that borrowed it from another one
 /// ([`MessageVersion::context_of`]), as that message reads in the index
 /// now: its start, or nothing when it is not there. `None` when the
@@ -261,6 +340,8 @@ fn context_now(tx: &Transaction<'_>, version: &MessageVersion) -> Result<Option<
     ))
 }
 
+/// Stores one version by the rules of [`Index::upsert_messages`]. True
+/// when the index changed.
 fn store_version(
     tx: &Transaction<'_>,
     version: &MessageVersion,
@@ -285,11 +366,19 @@ fn store_version(
         _ => &version.piece,
     };
     let rev = version.rev();
+    let early = if version.is_edit() {
+        None
+    } else {
+        take_early(tx, piece)?
+    };
 
     let Some(old) = stored(tx, &piece.id)? else {
-        let (n, _) = put(tx, piece, numbers)?;
-        if rev != 0 {
+        if version.is_edit() {
+            let (n, _) = put(tx, piece, numbers)?;
             set_rev(tx, n, rev, &version.edit_id)?;
+            keep_early(tx, version)?;
+        } else {
+            put_first(tx, piece, early, numbers)?;
         }
         return Ok(true);
     };
@@ -299,8 +388,13 @@ fn store_version(
             return Ok(put(tx, piece, numbers)?.1);
         }
         // An edit came first. If it is by the writer, keep its text and
-        // take only the time and the place from the first version.
-        if old.author_id == piece.author_id {
+        // take only the time and the place from the first version. (A newer
+        // one can wait: the message may have shown somebody else's edit
+        // when it was read.)
+        let newer = early
+            .as_ref()
+            .is_some_and(|(rev, rev_id, _)| (*rev, rev_id) > (old.rev, &old.rev_id));
+        if old.author_id == piece.author_id && !newer {
             let kept = Piece {
                 text: old.text,
                 context: old.context,
@@ -308,15 +402,21 @@ fn store_version(
             };
             return Ok(put(tx, &kept, numbers)?.1);
         }
-        // The edit was by someone else, so it never counted.
-        let (n, _) = put(tx, piece, numbers)?;
-        set_rev(tx, n, 0, "")?;
-        if old.text != piece.text {
+        // The edit was by someone else, so it never counted, or it is not
+        // the newest. The writer's own newest edit does, also when it was
+        // read in between.
+        let text = put_first(tx, piece, early, numbers)?;
+        if old.text != text {
             forget_context(tx, old.source, &old.text)?;
         }
         return Ok(true);
     }
 
+    // Who wrote the message is not known yet: this may be the edit that
+    // counts, also when the message shows the edit of someone else now.
+    if has_early(tx, room, &piece.id)? {
+        keep_early(tx, version)?;
+    }
     // An edit of a message we have. Only the writer can edit.
     if old.author_id != piece.author_id {
         return Ok(false);

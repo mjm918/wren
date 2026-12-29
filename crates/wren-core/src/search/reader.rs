@@ -36,10 +36,10 @@
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     sync::Arc,
-    time::Duration,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use futures::{stream::BoxStream, StreamExt};
+use futures::{stream::BoxStream, Stream, StreamExt};
 use matrix_sdk::{
     deserialized_responses::TimelineEvent,
     room::MessagesOptions,
@@ -52,7 +52,7 @@ use matrix_sdk::{
 };
 use serde::{Deserialize, Serialize};
 use tokio::{
-    sync::broadcast::error::RecvError,
+    sync::{broadcast::error::RecvError, mpsc},
     time::{Instant, MissedTickBehavior},
 };
 use wren_index::{Index, PieceKind};
@@ -88,6 +88,10 @@ const MAX_EMPTY_PAGES: u32 = 5;
 /// setup does not say. Messages of more keys than that are still counted,
 /// and still read again when keys come: see [`Hole::more`].
 pub(crate) const MAX_NAMED_KEYS: usize = 2_000;
+/// The newest messages get this many names on top of that. A new message
+/// often comes a moment before its key. Without a name it would have to
+/// wait until the pages with nameless keys may be read again.
+const SPARE_NAMES: usize = 500;
 /// A key is remembered by the first letters of its id (the id of the
 /// Megolm session). Enough to tell the keys of one chat apart, and short,
 /// so a chat with very many of them still has a small mark.
@@ -98,17 +102,28 @@ const KEY_SETTLE: Duration = Duration::from_millis(1500);
 /// But never longer than this after the first key, however many follow.
 const KEY_SETTLE_MAX: Duration = Duration::from_secs(10);
 /// Pages with messages whose key has no name are read again for a key we
-/// cannot place at most this often.
+/// cannot place at most this often. Most such keys are for new messages, so
+/// when reading them again brought nothing, the next time is twice as far
+/// away, and so on up to [`UNNAMED_MAX`].
 const UNNAMED_EVERY: Duration = Duration::from_secs(3600);
+const UNNAMED_MAX: Duration = Duration::from_secs(24 * 3600);
 /// A page the server refuses to give again this often has lost its place:
 /// its messages are then read by going back from now.
 const MAX_REFUSED: u32 = 2;
 /// Leaving a chat with this many messages makes the index file small.
 const COMPACT_AFTER: usize = 5_000;
 
-/// Room keys as they come to this device, in batches: the room and the id
-/// of each. `None` says that some came and we did not see which.
-pub(crate) type KeyStream = BoxStream<'static, Option<Vec<(OwnedRoomId, String)>>>;
+/// This many batches of keys wait for the reader. A batch is what one
+/// answer of the server brought. When even more come before the reader
+/// looks, it is told that it missed some.
+const KEY_QUEUE: usize = 10_000;
+
+/// The keys of one batch: the room and the id of each. `None` says that
+/// some came and we did not see which.
+type KeyBatch = Option<Vec<(OwnedRoomId, String)>>;
+
+/// Room keys as they come to this device, in batches.
+pub(crate) type KeyStream = BoxStream<'static, KeyBatch>;
 
 /// Starts to listen for room keys. Every key that comes after this call
 /// is in the stream.
@@ -118,17 +133,70 @@ pub(crate) type KeyStream = BoxStream<'static, Option<Vec<(OwnedRoomId, String)>
 /// closed come with the first sync, a moment before search is started.
 pub(crate) async fn key_stream(client: &Client) -> KeyStream {
     match client.encryption().room_keys_received_stream().await {
-        Some(stream) => stream
-            .map(|batch| {
+        Some(stream) => held(
+            stream.map(|batch| {
                 batch.ok().map(|keys| {
                     keys.into_iter()
                         .map(|key| (key.room_id, key.session_id))
                         .collect()
                 })
-            })
-            .boxed(),
+            }),
+            KEY_QUEUE,
+        ),
         None => futures::stream::pending().boxed(),
     }
+}
+
+/// Takes batches of keys as fast as they come and holds up to `room` of
+/// them for whoever reads the stream this gives back.
+///
+/// The library itself holds only ten batches. The reader looks at them
+/// between two pages, and one page can take a while (when it asks the key
+/// backup, hundreds of batches come before it is done). It would miss most
+/// of them, and then it has to read every page again that waits for a key.
+///
+/// The task ends when the stream is dropped.
+fn held(batches: impl Stream<Item = KeyBatch> + Send + 'static, room: usize) -> KeyStream {
+    let (tx, rx) = mpsc::channel::<KeyBatch>(room);
+    tokio::spawn(async move {
+        let mut batches = std::pin::pin!(batches);
+        // Keys came that did not fit: said as soon as there is room again.
+        let mut missed = false;
+        loop {
+            let batch = tokio::select! {
+                () = tx.closed() => return,
+                permit = tx.reserve(), if missed => {
+                    let Ok(permit) = permit else { return };
+                    permit.send(None);
+                    missed = false;
+                    continue;
+                }
+                batch = batches.next() => batch,
+            };
+            let Some(batch) = batch else {
+                // No more keys: hand over what is held, then end.
+                if missed {
+                    let _ = tx.send(None).await;
+                }
+                return;
+            };
+            if missed {
+                // The reader will read for every key anyway.
+                continue;
+            }
+            match tx.try_send(batch) {
+                Ok(()) => {}
+                Err(mpsc::error::TrySendError::Full(_)) => missed = true,
+                Err(mpsc::error::TrySendError::Closed(_)) => return,
+            }
+        }
+    });
+    futures::stream::unfold(rx, |mut rx| async move {
+        rx.recv().await.map(|batch| (batch, rx))
+    })
+    // The reader goes on asking after the end.
+    .fuse()
+    .boxed()
 }
 
 /// The name a missing key is remembered by.
@@ -209,6 +277,16 @@ impl Hole {
         self.lost.is_empty() && self.more.n == 0
     }
 
+    /// The page was read again and `unreadable` is what it still cannot
+    /// read: is that less than before for the messages without a name?
+    fn nameless_gained(&self, unreadable: &[(String, i64)]) -> bool {
+        let still = unreadable
+            .iter()
+            .filter(|(session, _)| !self.lost.contains_key(&key_name(session)))
+            .count() as u64;
+        still < self.more.n
+    }
+
     /// The time of the oldest message in it.
     #[cfg(test)]
     fn oldest_ms(&self) -> Option<i64> {
@@ -270,6 +348,46 @@ impl Came {
     }
 }
 
+/// The last time the pages with nameless keys were read again, and how
+/// often in a row that brought nothing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Nameless {
+    /// When, in milliseconds since 1970. 0: never.
+    #[serde(default)]
+    at_ms: i64,
+    #[serde(default)]
+    in_vain: u32,
+}
+
+impl Nameless {
+    fn is_never(&self) -> bool {
+        self.at_ms == 0
+    }
+
+    /// How long after the last time they may be read again.
+    fn wait(&self) -> Duration {
+        let factor = 1u32 << self.in_vain.saturating_sub(1).min(16);
+        UNNAMED_EVERY.saturating_mul(factor).min(UNNAMED_MAX)
+    }
+
+    /// How much of that wait is left. A clock that was set back must not
+    /// make it longer: a time in the future counts as over.
+    fn left(&self, now_ms: i64) -> Duration {
+        if self.is_never() || self.at_ms > now_ms {
+            return Duration::ZERO;
+        }
+        let gone = Duration::from_millis(now_ms.abs_diff(self.at_ms));
+        self.wait().saturating_sub(gone)
+    }
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or_default()
+}
+
 /// How far one chat is in the index. Kept in the index as JSON, under the
 /// room id.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -292,6 +410,10 @@ pub(crate) struct RoomMark {
     /// start reads those pages.
     #[serde(default, skip_serializing_if = "Came::is_none")]
     came: Came,
+    /// When the pages with nameless keys were last read again. Kept here so
+    /// that a new start of the app does not begin to count again.
+    #[serde(default, skip_serializing_if = "Nameless::is_never")]
+    nameless: Nameless,
     /// How a mark counted such messages before it kept their pages. Only
     /// read: [`RoomMark::parse`] turns it into one hole without a place.
     #[serde(default, skip_serializing)]
@@ -447,6 +569,11 @@ struct Reread {
     todo: VecDeque<String>,
     /// How often in a row the server refused the page that is next.
     refused: u32,
+    /// True when messages whose key had no name could be read now.
+    gained: bool,
+    /// While this ran, a reason came to read the pages with nameless keys
+    /// once more: no wait after this.
+    unnamed_again: bool,
     /// The newest messages have no place: they are read from now back.
     walk: Option<Walk>,
 }
@@ -493,6 +620,17 @@ impl Walk {
             ..Walk::default()
         })
     }
+
+    /// The walk is over: can fewer messages without a name not be read than
+    /// before?
+    fn nameless_gained(&self) -> bool {
+        let still = self
+            .still
+            .iter()
+            .filter(|(session, _)| !self.names.contains_key(&key_name(session)))
+            .count() as u64;
+        still < self.more_before.n
+    }
 }
 
 #[derive(Default)]
@@ -510,8 +648,6 @@ struct Chat {
     keys_at: Option<Instant>,
     /// When the first of the keys came that are not yet read for.
     keys_since: Option<Instant>,
-    /// When the pages with nameless keys were last read again.
-    unnamed_at: Option<Instant>,
     reread: Option<Reread>,
     /// The key backup may have keys for this chat: ask it.
     ask_backup: bool,
@@ -551,6 +687,28 @@ impl Chat {
         chat
     }
 
+    /// There is a good reason to read the pages with nameless keys again at
+    /// the next chance: forgets how often it was in vain.
+    fn unnamed_may_come(&mut self) {
+        self.mark.nameless = Nameless::default();
+        if let Some(reread) = self.reread.as_mut() {
+            reread.unnamed_again = true;
+        }
+    }
+
+    /// The pages with nameless keys were read again. `gained`: some of
+    /// their messages can be read now.
+    fn unnamed_read(&mut self, gained: bool) {
+        self.mark.nameless = Nameless {
+            at_ms: now_ms(),
+            in_vain: if gained {
+                0
+            } else {
+                self.mark.nameless.in_vain.saturating_add(1)
+            },
+        };
+    }
+
     /// Writes into the mark which keys came and are not read for yet:
     /// the ones that wait, and the ones whose pages are being read now.
     /// True when that changed the mark.
@@ -574,14 +732,16 @@ impl Chat {
         self.not_before.is_none_or(|at| at <= now)
     }
 
-    /// True when the pages with nameless keys may be read again now.
-    fn unnamed_due(&self, now: Instant) -> bool {
-        self.unknown_key && self.unnamed_at.is_none_or(|at| at + UNNAMED_EVERY <= now)
+    /// True when the pages with nameless keys may be read again now. Goes
+    /// by the clock on the wall: [`Instant`] stands still while a Mac
+    /// sleeps, and a day would become three.
+    fn unnamed_due(&self) -> bool {
+        self.unknown_key && self.mark.nameless.left(now_ms()).is_zero()
     }
 
     /// True when keys came that are worth reading pages again for.
-    fn has_keys(&self, now: Instant) -> bool {
-        self.all_keys || !self.keys.is_empty() || self.unnamed_due(now)
+    fn has_keys(&self) -> bool {
+        self.all_keys || !self.keys.is_empty() || self.unnamed_due()
     }
 
     /// When reading again may start: a moment after the last key, but not
@@ -594,7 +754,7 @@ impl Chat {
 
     fn wants_reread(&self, now: Instant) -> bool {
         self.reread.is_some()
-            || (self.has_keys(now) && self.keys_settle_at().is_none_or(|at| at <= now))
+            || (self.has_keys() && self.keys_settle_at().is_none_or(|at| at <= now))
     }
 
     /// A key came, or may have come.
@@ -827,7 +987,7 @@ impl Reader {
                 }
                 // Keys that came a moment ago: when they have settled.
                 chat.keys_settle_at()
-                    .filter(|at| *at > now && chat.has_keys(now) && chat.reread.is_none())
+                    .filter(|at| *at > now && chat.has_keys() && chat.reread.is_none())
             })
             .map(|at| at.saturating_duration_since(now))
             .min()
@@ -1043,7 +1203,7 @@ impl Reader {
             match self.feed(&room, &timeline.events, &[], true).await {
                 Ok(unreadable) => {
                     if whole {
-                        let max_named = self.max_named;
+                        let max_named = self.max_named + SPARE_NAMES;
                         if let Some(chat) = self.chats.get_mut(&room_id) {
                             chat.mark.note(None, 0, None, &unreadable, max_named);
                             if newest.is_some() {
@@ -1192,7 +1352,7 @@ impl Reader {
                     chat.ask_backup = false;
                     chat.asked_backup = true;
                     // What it brings may be for messages without a name.
-                    chat.unnamed_at = None;
+                    chat.unnamed_may_come();
                 }
                 // The keys it brings arrive like any key that came late.
                 fetch_room_keys(&room).await;
@@ -1267,6 +1427,8 @@ impl Reader {
             if let Some(chat) = self.chats.get_mut(room_id) {
                 chat.asked_backup = true;
                 chat.ask_backup = false;
+                // What it brings may be for messages without a name.
+                chat.unnamed_may_come();
             }
             fetch_room_keys(room).await;
             for event in &mut page.events {
@@ -1471,6 +1633,10 @@ impl Reader {
         // mark is only saved when all of this is done, so a restart in
         // the middle counts nothing twice.
         let stop = reached.and(top.as_deref());
+        let max_named = match from {
+            Some(_) => max_named,
+            None => max_named + SPARE_NAMES,
+        };
         chat.mark
             .note(from.as_deref(), limit, stop, &unreadable, max_named);
         let Some(catch_up) = chat.catch_up.as_mut() else {
@@ -1569,7 +1735,6 @@ impl Reader {
     /// no place, are read from now back to the oldest of them.
     async fn reread(&mut self, room: &Room) -> Result<()> {
         let room_id = room.room_id().to_owned();
-        let now = Instant::now();
         let Some(chat) = self.chats.get_mut(&room_id) else {
             return Ok(());
         };
@@ -1577,10 +1742,9 @@ impl Reader {
             // Which pages? Each is read once for all keys that came.
             let all = std::mem::take(&mut chat.all_keys);
             let keys = std::mem::take(&mut chat.keys);
-            let unnamed = all || chat.unnamed_due(now);
+            let unnamed = all || chat.unnamed_due();
             if unnamed {
                 chat.unknown_key = false;
-                chat.unnamed_at = Some(now);
             }
             chat.keys_at = None;
             chat.keys_since = None;
@@ -1639,15 +1803,16 @@ impl Reader {
         }
         let mut done = false;
         if let Some(chat) = self.chats.get_mut(&room_id) {
-            if chat
+            if let Some(read) = chat
                 .reread
-                .as_ref()
-                .is_some_and(|r| r.todo.is_empty() && r.walk.is_none())
+                .take_if(|r| r.todo.is_empty() && r.walk.is_none())
             {
-                chat.reread = None;
+                if read.came.unknown && !read.unnamed_again {
+                    chat.unnamed_read(read.gained);
+                }
                 // All pages for these keys are read: the mark can let
                 // go of the keys.
-                done = chat.remember_keys();
+                done = chat.remember_keys() || read.came.unknown;
             }
         }
         if done {
@@ -1683,7 +1848,7 @@ impl Reader {
         chat.keys.extend(names);
         if unnamed {
             chat.unknown_key = true;
-            chat.unnamed_at = None;
+            chat.unnamed_may_come();
         }
         chat.key_came();
         chat.remember_keys();
@@ -1716,6 +1881,11 @@ impl Reader {
         let unreadable = self.feed(room, own, &page.state, false).await?;
         let max_named = self.max_named;
         if let Some(chat) = self.chats.get_mut(&room_id) {
+            let before = chat.mark.holes.iter().find(|h| h.at.as_deref() == Some(at));
+            let gained = before.is_some_and(|hole| hole.nameless_gained(&unreadable));
+            if let Some(reread) = chat.reread.as_mut() {
+                reread.gained |= gained;
+            }
             chat.mark
                 .note(Some(at), limit, stop.as_deref(), &unreadable, max_named);
         }
@@ -1774,9 +1944,13 @@ impl Reader {
         // Done. What the walk read for is no longer missing; what still
         // could not be read is counted again. What came into the hole
         // while the walk ran stays as it is.
-        let Some(done) = chat.reread.as_mut().and_then(|r| r.walk.take()) else {
+        let Some(reread) = chat.reread.as_mut() else {
             return Ok(());
         };
+        let Some(done) = reread.walk.take() else {
+            return Ok(());
+        };
+        reread.gained |= done.nameless_gained();
         if let Some(at) = chat.mark.holes.iter().position(|hole| hole.at.is_none()) {
             let hole = &mut chat.mark.holes[at];
             for name in done.names.keys() {
@@ -1790,7 +1964,8 @@ impl Reader {
                 chat.mark.holes.remove(at);
             }
         }
-        chat.mark.note(None, 0, None, &done.still, max_named);
+        chat.mark
+            .note(None, 0, None, &done.still, max_named + SPARE_NAMES);
         self.save_mark(&room_id).await;
         Ok(())
     }
@@ -2100,12 +2275,14 @@ mod tests {
         let mut chat = Chat {
             unknown_key: true,
             keys_at: Some(now),
-            unnamed_at: Some(now),
             ..Chat::default()
         };
+        chat.unnamed_read(false);
         assert!(!chat.wants_reread(now + KEY_SETTLE));
-        assert!(chat.wants_reread(now + UNNAMED_EVERY));
-        chat.unnamed_at = None;
+        chat.mark.nameless.at_ms -= UNNAMED_EVERY.as_millis() as i64;
+        assert!(chat.wants_reread(now + KEY_SETTLE));
+        chat.unnamed_read(false);
+        chat.unnamed_may_come();
         assert!(chat.wants_reread(now + KEY_SETTLE));
 
         // Reading that is under way goes on.
@@ -2114,6 +2291,166 @@ mod tests {
             ..Chat::default()
         };
         assert!(chat.wants_reread(now));
+    }
+
+    #[test]
+    fn nameless_pages_wait_longer_each_time_they_are_read_in_vain() {
+        const HOUR_MS: i64 = 3_600_000;
+        /// Lets time go by: the last reading was this much longer ago.
+        fn later(chat: &mut Chat, ms: i64) {
+            chat.mark.nameless.at_ms -= ms;
+        }
+        let mut chat = Chat {
+            unknown_key: true,
+            ..Chat::default()
+        };
+        assert!(chat.unnamed_due(), "never read again yet");
+        for hours in [1, 2, 4, 8, 16, 24, 24] {
+            chat.unnamed_read(false);
+            later(&mut chat, hours * HOUR_MS - 60_000);
+            assert!(!chat.unnamed_due(), "{hours}");
+            later(&mut chat, 60_000);
+            assert!(chat.unnamed_due(), "{hours}");
+        }
+
+        // The wait goes on after a new start of the app.
+        chat.unnamed_read(false);
+        let json = serde_json::to_string(&chat.mark).unwrap();
+        let mut again = Chat::with_mark(RoomMark::parse(Some(json), MAX_NAMED_KEYS));
+        again.unknown_key = true;
+        later(&mut again, 23 * HOUR_MS);
+        assert!(!again.unnamed_due());
+        later(&mut again, HOUR_MS);
+        assert!(again.unnamed_due());
+
+        // Some of them could be read: back to one hour.
+        again.unnamed_read(true);
+        assert_eq!(again.mark.nameless.wait(), UNNAMED_EVERY);
+        // The key backup was asked: at once.
+        again.unnamed_read(false);
+        again.unnamed_may_come();
+        assert!(again.unnamed_due());
+        let json = serde_json::to_string(&again.mark).unwrap();
+        assert!(!json.contains("nameless"), "{json}");
+    }
+
+    #[test]
+    fn a_new_message_gets_a_name_also_when_old_ones_took_them_all() {
+        let mut mark = RoomMark::default();
+        let old = lost(&[("KeyA", 1_000), ("KeyB", 2_000), ("KeyC", 3_000)]);
+        mark.note(Some("t5"), 100, None, &old, 2);
+        assert_eq!((mark.named(), mark.has_unnamed()), (2, true));
+        mark.note(None, 0, None, &lost(&[("NewKey", 9_000)]), 2 + SPARE_NAMES);
+        assert!(mark.names("NewKey"));
+    }
+
+    #[test]
+    fn the_time_left_follows_the_clock_but_never_grows() {
+        let read = Nameless {
+            at_ms: 1_000_000_000,
+            in_vain: 2,
+        };
+        assert_eq!(read.wait(), UNNAMED_EVERY * 2);
+        assert_eq!(read.left(1_000_000_000), UNNAMED_EVERY * 2);
+        assert_eq!(read.left(1_000_000_000 + 3_600_000), UNNAMED_EVERY);
+        assert_eq!(read.left(1_000_000_000 + 9_000_000), Duration::ZERO);
+        // The clock was set back.
+        assert_eq!(read.left(999_999_999), Duration::ZERO);
+        assert_eq!(Nameless::default().left(5), Duration::ZERO);
+    }
+
+    #[test]
+    fn only_messages_without_a_name_count_as_gained() {
+        // Room for one name: KeyA has it, the other two messages have none.
+        let mut mark = RoomMark::default();
+        let all = lost(&[("KeyA", 1_000), ("KeyB", 2_000), ("KeyC", 3_000)]);
+        mark.note(Some("t5"), 100, None, &all, 1);
+        let page = &mark.holes[0];
+        assert_eq!((page.lost.len(), page.more.n), (1, 2));
+        assert!(!page.nameless_gained(&all));
+        assert!(!page.nameless_gained(&all[1..]), "only KeyA came");
+        assert!(page.nameless_gained(&all[..2]), "KeyC came");
+        assert!(page.nameless_gained(&[]));
+
+        // The same for the newest messages, which are read from now back.
+        let mut mark = RoomMark::default();
+        mark.note(None, 0, None, &all, 1);
+        let came: BTreeSet<String> = ["KeyA".to_owned()].into();
+        let walk = |still: &[(String, i64)]| Walk {
+            still: still.to_vec(),
+            ..Walk::plan(&mark.holes[0], false, &came, true).unwrap()
+        };
+        assert!(!walk(&all).nameless_gained());
+        assert!(!walk(&all[1..]).nameless_gained());
+        assert!(walk(&all[1..2]).nameless_gained());
+        // A page with no nameless message can gain none.
+        let mut mark = RoomMark::default();
+        mark.note(Some("t6"), 100, None, &all[..1], 1);
+        assert!(!mark.holes[0].nameless_gained(&[]));
+    }
+
+    fn key_batch(n: usize) -> KeyBatch {
+        let room: OwnedRoomId = "!chat:wren.test".try_into().unwrap();
+        Some(vec![(room, format!("Key{n}"))])
+    }
+
+    #[tokio::test]
+    async fn no_key_is_missed_while_the_reader_is_busy() {
+        // The way the library gives them: it holds ten batches, no more.
+        let (library, updates) = tokio::sync::broadcast::channel::<usize>(10);
+        let batches = futures::stream::unfold(updates, |mut updates| async move {
+            match updates.recv().await {
+                Ok(n) => Some((key_batch(n), updates)),
+                Err(RecvError::Lagged(_)) => Some((None, updates)),
+                Err(RecvError::Closed) => None,
+            }
+        });
+        let mut keys = held(batches, KEY_QUEUE);
+        // 500 batches come and nobody reads the stream.
+        for n in 0..500 {
+            library.send(n).unwrap();
+            if n % 5 == 4 {
+                tokio::task::yield_now().await;
+            }
+        }
+        for n in 0..500 {
+            assert_eq!(keys.next().await, Some(key_batch(n)));
+        }
+    }
+
+    #[tokio::test]
+    async fn more_keys_than_can_be_held_are_said_to_be_missed_once() {
+        let (tx, rx) = futures::channel::mpsc::unbounded();
+        let mut keys = held(rx, 3);
+        for n in 0..8 {
+            tx.unbounded_send(key_batch(n)).unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        for n in 0..3 {
+            assert_eq!(keys.next().await, Some(key_batch(n)));
+        }
+        assert_eq!(keys.next().await, Some(None), "some did not fit");
+        // After that it goes on as usual.
+        tx.unbounded_send(key_batch(9)).unwrap();
+        assert_eq!(keys.next().await, Some(key_batch(9)));
+        drop(tx);
+        assert_eq!(keys.next().await, None);
+        assert_eq!(keys.next().await, None, "the reader asks again");
+    }
+
+    #[tokio::test]
+    async fn listening_for_keys_ends_when_nobody_wants_them() {
+        let (tx, rx) = futures::channel::mpsc::unbounded::<KeyBatch>();
+        let keys = held(rx, 3);
+        assert!(!tx.is_closed());
+        drop(keys);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while !tx.is_closed() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("the task ended");
     }
 
     #[test]

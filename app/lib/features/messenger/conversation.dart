@@ -101,8 +101,10 @@ class _ConversationState extends ConsumerState<Conversation> {
   /// steps of one screen each to get there.
   Future<void> _showMessage() async {
     for (var step = 0; step < 60; step++) {
-      final id = _jumpTo;
-      if (!mounted || id == null || !_scroll.hasClients) return;
+      final wanted = _jumpTo;
+      if (!mounted || wanted == null || !_scroll.hasClients) return;
+      // My own message may be shown under the id it had while it was sent.
+      final id = ref.read(chatRepositoryProvider).shownId(wanted);
       final at = _indexOf(id);
       // Not in the chat yet. This runs again when more messages come in.
       if (at < 0) return;

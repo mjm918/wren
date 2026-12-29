@@ -1,3 +1,23 @@
+## New in 0.4.1
+
+Fixes for search:
+
+- **Jump to a message you just sent.** When you sent a message and left the
+  chat at once, search could find it but said "This message is gone". Now it
+  opens it.
+- **Edited messages.** In rare cases search kept the words from before an
+  edit. Now the newest edit by the writer always counts.
+- **Less work in the background.** In chats with very many messages your
+  computer has no key for, Wren read the same old pages again every hour.
+  When that brings nothing, it now waits longer each time, up to a day.
+- **Late keys.** When many keys come at once, Wren reads only the pages they
+  are for, not every page that misses one.
+- **The Smart search download** no longer starts over again and again when a
+  server, or a Wi-Fi with a sign-in page, sends something else than the file.
+  It keeps what it has, waits, and goes on.
+
+The list behind search stays as it is: nothing is built again.
+
 ## New in 0.4.0
 
 - **Smooth shared screens.** A Mac that shows a whole screen now sends 60

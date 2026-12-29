@@ -150,6 +150,7 @@ pub(crate) fn is_empty(conn: &Connection) -> Result<bool> {
 ///   good, so nothing fed later brings them back. Ids only, no text, and
 ///   each with its room: a removal in one room never blocks a message of
 ///   another.
+/// - `early`: made by [`add_missing`].
 pub(crate) fn create(conn: &mut Connection) -> Result<()> {
     let tx = conn.transaction()?;
     tx.execute_batch(&format!(
@@ -216,5 +217,28 @@ pub(crate) fn create(conn: &mut Connection) -> Result<()> {
         "#
     ))?;
     tx.commit()?;
+    add_missing(conn)
+}
+
+/// Makes the tables that came after layout 4 and that an older file can do
+/// without: such a file keeps everything it holds and is not built again.
+///
+/// - `early`: edits of chat messages whose first version was not read yet,
+///   the newest one of each person. Only the writer may edit a message, and
+///   who that is, only the first version says. The rows of a message go
+///   when its first version comes. See `messages.rs`.
+pub(crate) fn add_missing(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS early(
+             source TEXT NOT NULL,
+             id     TEXT NOT NULL,
+             author TEXT NOT NULL,
+             rev    INTEGER NOT NULL,
+             rev_id TEXT NOT NULL,
+             text   TEXT NOT NULL,
+             PRIMARY KEY(source, id, author)
+         ) WITHOUT ROWID;
+         CREATE INDEX IF NOT EXISTS early_rev ON early(source, rev_id);",
+    )?;
     Ok(())
 }

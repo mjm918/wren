@@ -115,6 +115,8 @@ impl Index {
             write = db::connect(&path, key, Side::Write)?;
             db::create(&mut write)?;
             started_empty = true;
+        } else {
+            db::add_missing(&write)?;
         }
         let read = db::connect(&path, key, Side::Read)?;
 
@@ -196,6 +198,7 @@ impl Index {
             DELETE FROM author;
             DELETE FROM mark;
             DELETE FROM gone;
+            DELETE FROM early;
             DROP TABLE words;
             CREATE VIRTUAL TABLE words USING fts5(
                 text, context,
@@ -360,6 +363,8 @@ impl Index {
                 .prepare_cached("SELECT n FROM piece WHERE id = ?1")?
                 .query_row([id], |row| row.get(0))
                 .optional()?;
+            tx.prepare_cached("DELETE FROM early WHERE id = ?1")?
+                .execute([id])?;
             if let Some(n) = n {
                 remove(&tx, n)?;
                 removed += 1;
@@ -390,6 +395,7 @@ impl Index {
         }
         tx.execute("DELETE FROM mark WHERE source = ?1", [source_id])?;
         tx.execute("DELETE FROM gone WHERE source = ?1", [source_id])?;
+        tx.execute("DELETE FROM early WHERE source = ?1", [source_id])?;
         tidy(&tx)?;
         tx.commit()?;
         Ok(removed)
@@ -999,6 +1005,67 @@ mod tests {
         // The layout number is the current one again.
         let index = Index::open(dir.path(), &KEY).unwrap();
         assert!(!index.started_empty());
+    }
+
+    #[test]
+    fn a_file_from_before_the_early_table_keeps_everything_and_gets_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(INDEX_FILE_NAME);
+        {
+            let index = Index::open(dir.path(), &KEY).unwrap();
+            index.upsert(&[piece("$1", "hello team")]).unwrap();
+            index.set_mark("!room:wren.test", "token").unwrap();
+            index.close().unwrap();
+        }
+        // How version 0.4.0 of the app left it.
+        db::connect(&path, &KEY, Side::Write)
+            .unwrap()
+            .execute_batch("DROP TABLE early;")
+            .unwrap();
+        let index = Index::open(dir.path(), &KEY).unwrap();
+        assert!(!index.started_empty());
+        assert_eq!(index.stats().unwrap().pieces, 1);
+        let mark = index.get_mark("!room:wren.test").unwrap();
+        assert_eq!(mark.as_deref(), Some("token"));
+        // It is there and works.
+        let rows: i64 = lock(&index.write)
+            .query_row("SELECT count(*) FROM early", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(rows, 0);
+        assert_eq!(index.delete(&["$1".to_owned()]).unwrap(), 1);
+    }
+
+    #[test]
+    fn nothing_waits_any_more_once_the_first_version_is_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let index = Index::open(dir.path(), &KEY).unwrap();
+        let waiting = || -> i64 {
+            lock(&index.write)
+                .query_row("SELECT count(*) FROM early", [], |row| row.get(0))
+                .unwrap()
+        };
+        let by = |author: &str, text: &str| Piece {
+            author_id: author.into(),
+            ..piece("$1", text)
+        };
+        use crate::MessageVersion;
+        index
+            .upsert_messages(&[
+                MessageVersion::edit(by("@wei", "red"), "$bad", 5),
+                MessageVersion::edit(by("@aina", "green"), "$e1", 3),
+                MessageVersion::edit(by("@aina", "white"), "$e2", 4),
+            ])
+            .unwrap();
+        assert_eq!(waiting(), 2, "the newest edit of each person");
+        index
+            .upsert_messages(&[MessageVersion::first(by("@aina", "blue"))])
+            .unwrap();
+        assert_eq!(waiting(), 0);
+        // The writer is known now: edits do not wait.
+        index
+            .upsert_messages(&[MessageVersion::edit(by("@wei", "red"), "$bad", 5)])
+            .unwrap();
+        assert_eq!(waiting(), 0);
     }
 
     #[test]

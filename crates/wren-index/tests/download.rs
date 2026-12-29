@@ -643,6 +643,76 @@ fn a_server_that_cannot_send_parts_still_works() {
     assert!(model_is_downloaded(&spec, dir.path()));
 }
 
+/// A web server that answers every request with "200" and `body`, the way a
+/// Wi-Fi with a sign-in page does. With `say_length == false` it does not
+/// say how long the answer is. Counts the requests.
+fn serve_always(body: Vec<u8>, say_length: bool) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let host = format!("http://{}", listener.local_addr().unwrap());
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = asked.clone();
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { break };
+            let mut request = Vec::new();
+            let mut byte = [0u8; 1];
+            while !request.ends_with(b"\r\n\r\n") {
+                if stream.read(&mut byte).unwrap_or(0) == 0 {
+                    break;
+                }
+                request.push(byte[0]);
+            }
+            count.fetch_add(1, Ordering::SeqCst);
+            let length = if say_length {
+                format!("Content-Length: {}\r\n", body.len())
+            } else {
+                String::new()
+            };
+            let head = format!("HTTP/1.1 200 OK\r\n{length}Connection: close\r\n\r\n");
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(&body);
+        }
+    });
+    (host, asked)
+}
+
+#[test]
+fn a_whole_file_answer_that_is_too_short_ends_the_try_after_one_request() {
+    let (spec, _) = made_up_model();
+    for say_length in [true, false] {
+        let (host, asked) = serve_always(b"<html>Please sign in</html>".to_vec(), say_length);
+        let dir = tempfile::tempdir().unwrap();
+        let part = dir.path().join(format!("{SMALL}.part"));
+        fs::write(&part, noise(1000, 7)).unwrap();
+        // In a thread of its own: before the fix this never came back.
+        let (tx, rx) = std::sync::mpsc::channel();
+        let folder = dir.path().to_path_buf();
+        let stop = Arc::new(AtomicBool::new(false));
+        let halt = stop.clone();
+        thread::spawn(move || {
+            let _ = tx.send(download_model_from(
+                &host,
+                &spec,
+                &folder,
+                &halt,
+                &mut |_| {},
+            ));
+        });
+        let result = rx.recv_timeout(std::time::Duration::from_secs(10));
+        stop.store(true, Ordering::SeqCst);
+        let error = result.expect("the try ends by itself").unwrap_err();
+        assert!(matches!(error, IndexError::Download(_)), "{error:?}");
+        assert_eq!(asked.load(Ordering::SeqCst), 1, "says length: {say_length}");
+        // Nothing of the wrong answer is taken for a part of the file.
+        let kept = fs::read(&part).unwrap();
+        if say_length {
+            assert_eq!(kept, noise(1000, 7), "what was here is kept");
+        } else {
+            assert!(kept.is_empty());
+        }
+    }
+}
+
 #[test]
 fn a_missing_file_on_the_server_is_a_plain_error() {
     let (spec, mut files) = made_up_model();

@@ -32,6 +32,12 @@ abstract class ChatRepository {
   /// False when it is not there: deleted, or it could not be reached.
   Future<bool> loadUntil(String chatId, String messageId) async => true;
 
+  /// The id the message [messageId] has in [watchTimeline] right now. A
+  /// message I sent keeps the id it had before the server took it, and the
+  /// server's own id for it is known only once the timeline has seen it. So
+  /// ask at the moment of looking, not before.
+  String shownId(String messageId) => messageId;
+
   /// Lets the older messages go that [loadUntil] loaded into [chatId]: there
   /// can be thousands. True when it did: every [watchTimeline] of the chat
   /// has ended then, and a new one starts with the short list.

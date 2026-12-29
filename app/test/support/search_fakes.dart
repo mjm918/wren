@@ -76,6 +76,27 @@ class SearchChats extends DemoChatRepository {
   }
 }
 
+/// A message I sent to "design" just before I left that chat. The server
+/// has it as [sentId], and search finds it by that. The chat still shows it
+/// under the id it had while it was sent, and only looking at the chat
+/// again tells that the two are the same: how the real chats do it.
+class JustSentChats extends SearchChats {
+  static const sentId = r'$sent';
+  static const _shownAs = 'sending-0';
+  var _seen = false;
+
+  @override
+  Stream<List<TimelineEntry>> watchTimeline(String chatId) => chatId != 'design'
+      ? super.watchTimeline(chatId)
+      : super.watchTimeline(chatId).map((entries) {
+          _seen = true;
+          return [...entries, MessageEntry(_m(_shownAs, 'aina', 'Aina Rahman', '10:41', 'The lamp order is placed.', mine: true))];
+        });
+
+  @override
+  String shownId(String messageId) => _seen && messageId == sentId ? _shownAs : messageId;
+}
+
 /// The sample index. It counts what Settings asks it to do.
 class WatchedIndex extends DemoSearchIndex {
   WatchedIndex({required super.chats, required super.docs, super.clock, super.status});

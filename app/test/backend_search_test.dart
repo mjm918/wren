@@ -70,6 +70,18 @@ void main() {
       expect(ids.of('!a', _msg('41', eventId: r'$sent', own: true)), first);
     });
 
+    test('the chats say under which id a message is shown right now', () {
+      final chats = MatrixChatRepository(const Account(userId: '@me:wren.test', homeserver: 'https://wren.test'));
+      final sending = chats.ids.of('!a', _msg('3', own: true));
+      // I leave the chat. The server takes the message, search finds it, and
+      // the chat has not seen its event id yet.
+      expect(chats.shownId(r'$sent'), r'$sent');
+      // The chat is on the screen again.
+      chats.ids.of('!a', _msg('3', eventId: r'$sent', own: true));
+      expect(chats.shownId(r'$sent'), sending);
+      expect(chats.shownId(r'$other'), r'$other');
+    });
+
     test('two chats and two messages never share an id', () {
       final ids = MessageIds();
       final a = ids.of('!a', _msg('0', own: true));

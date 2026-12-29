@@ -166,6 +166,126 @@ fn only_the_writer_can_edit() {
 }
 
 #[test]
+fn the_edit_of_the_writer_counts_also_after_a_false_edit_that_was_read_first() {
+    // A false edit by Wei and two edits by Aina, in every order, and the
+    // first version last: how a chat is read backwards.
+    let edits = [
+        edit("$1", "$bad", WEI, 4_000, "the door code is red"),
+        edit("$1", "$e1", AINA, 2_000, "the door code is green"),
+        edit("$1", "$e2", AINA, 3_000, "the door code is white"),
+    ];
+    let orders = [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ];
+    for order in orders {
+        let dir = tempfile::tempdir().unwrap();
+        let mut index = open(dir.path());
+        for i in order {
+            index.upsert_messages(&[edits[i].clone()]).unwrap();
+        }
+        // The app is closed and opened in between.
+        index.close().unwrap();
+        index = open(dir.path());
+        index
+            .upsert_messages(&[first("$1", AINA, 1_000, "the door code is blue")])
+            .unwrap();
+        let piece = the_one(&index, "door");
+        assert_eq!(piece.text, "the door code is white", "{order:?}");
+        assert_eq!(piece.author_id, AINA, "{order:?}");
+        assert_eq!(piece.time_ms, 1_000, "{order:?}");
+        for old in ["red", "green", "blue"] {
+            assert!(found(&index, old).is_empty(), "{old} {order:?}");
+        }
+
+        // Everything again, in the usual order: nothing changes.
+        index
+            .upsert_messages(&[first("$1", AINA, 1_000, "the door code is blue")])
+            .unwrap();
+        for i in [1, 2, 0] {
+            index.upsert_messages(&[edits[i].clone()]).unwrap();
+        }
+        assert_eq!(the_one(&index, "door").text, "the door code is white");
+        // And a newer edit still works.
+        index
+            .upsert_messages(&[edit("$1", "$e3", AINA, 9_000, "the door code is black")])
+            .unwrap();
+        assert_eq!(the_one(&index, "door").text, "the door code is black");
+    }
+}
+
+#[test]
+fn an_edit_that_waits_for_its_message_goes_when_it_is_removed() {
+    // The false edit is shown, Aina's own waits. Then hers is removed.
+    let feed = |index: &Index| {
+        index
+            .upsert_messages(&[
+                edit("$1", "$bad", WEI, 4_000, "the door code is red"),
+                edit("$1", "$e1", AINA, 2_000, "the door code is green"),
+            ])
+            .unwrap();
+    };
+    let blue = first("$1", AINA, 1_000, "the door code is blue");
+
+    let dir = tempfile::tempdir().unwrap();
+    let index = open(dir.path());
+    feed(&index);
+    index.delete_for_good(ROOM, &["$e1".into()]).unwrap();
+    index.upsert_messages(std::slice::from_ref(&blue)).unwrap();
+    assert_eq!(the_one(&index, "door").text, "the door code is blue");
+
+    // The false one is removed: Aina's counts when her message is read.
+    let dir = tempfile::tempdir().unwrap();
+    let index = open(dir.path());
+    feed(&index);
+    let lost = index.delete_for_good(ROOM, &["$bad".into()]).unwrap();
+    assert_eq!(lost, ["$1"]);
+    index.upsert_messages(std::slice::from_ref(&blue)).unwrap();
+    assert_eq!(the_one(&index, "door").text, "the door code is green");
+
+    // The same, but an older edit of hers is read before her message.
+    let dir = tempfile::tempdir().unwrap();
+    let index = open(dir.path());
+    feed(&index);
+    index.delete_for_good(ROOM, &["$bad".into()]).unwrap();
+    index
+        .upsert_messages(&[
+            edit("$1", "$e0", AINA, 1_500, "the door code is pink"),
+            blue.clone(),
+        ])
+        .unwrap();
+    assert_eq!(the_one(&index, "door").text, "the door code is green");
+
+    // The message itself is removed: nothing of it comes back.
+    let dir = tempfile::tempdir().unwrap();
+    let index = open(dir.path());
+    feed(&index);
+    index.delete_for_good(ROOM, &["$1".into()]).unwrap();
+    index.upsert_messages(std::slice::from_ref(&blue)).unwrap();
+    assert!(found(&index, "door").is_empty());
+
+    // Out of the room and in again: what waited is forgotten too.
+    let dir = tempfile::tempdir().unwrap();
+    let index = open(dir.path());
+    feed(&index);
+    index.delete_source(ROOM).unwrap();
+    index.upsert_messages(std::slice::from_ref(&blue)).unwrap();
+    assert_eq!(the_one(&index, "door").text, "the door code is blue");
+
+    // The same after everything was cleared.
+    let dir = tempfile::tempdir().unwrap();
+    let index = open(dir.path());
+    feed(&index);
+    index.clear().unwrap();
+    index.upsert_messages(std::slice::from_ref(&blue)).unwrap();
+    assert_eq!(the_one(&index, "door").text, "the door code is blue");
+}
+
+#[test]
 fn a_removed_message_never_comes_back() {
     let dir = tempfile::tempdir().unwrap();
     let index = open(dir.path());

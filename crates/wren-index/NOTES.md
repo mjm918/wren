@@ -288,6 +288,12 @@ message, which edit it shows (`rev`, `rev_id` on the piece) and a list of
 ids that were deleted (`gone`, each with its room). That is file layout
 version 3; a file of an older version is built again.
 
+An edit can be read before the message it changes, and only the message
+says who may edit it. Until then the index shows the first edit it read and
+keeps the newest edit of every person apart (`early`). When the message
+comes, the edit by its writer is taken and the rest is dropped. This table
+is made in older files too, without building them again.
+
 - `Index::upsert_messages` takes first versions and edits in any order
   and ends with the same text: the newest edit by the writer of the
   message wins, an edit by someone else is ignored, and the time and place

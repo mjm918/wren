@@ -543,8 +543,16 @@ fn read_from_server(
             .send()
             .map_err(|e| IndexError::Download(describe(&e)))?;
         let status = response.status();
-        if status == reqwest::StatusCode::OK {
-            // The server does not do ranges and sends the whole file.
+        let whole = status == reqwest::StatusCode::OK;
+        if whole {
+            // The server does not do ranges and sends the whole file. An
+            // answer that says it is shorter is not the file: a Wi-Fi with
+            // a sign-in page answers like that. What is here is kept.
+            if response.content_length().is_some_and(|len| len != size) {
+                return Err(IndexError::Download(
+                    "the server sent something else than the file".into(),
+                ));
+            }
             tx.send(Came::FromTheStart).map_err(|_| gone())?;
             have = 0;
         } else if status != reqwest::StatusCode::PARTIAL_CONTENT {
@@ -567,6 +575,15 @@ fn read_from_server(
             tx.send(Came::Bytes(buffer[..read].to_vec()))
                 .map_err(|_| gone())?;
             have += read as u64;
+        }
+        if whole && have < size {
+            // It ended too early. Asking again would bring the whole file
+            // from its first byte once more, so this try is over: the
+            // caller waits before the next one. The part is of no use.
+            tx.send(Came::FromTheStart).map_err(|_| gone())?;
+            return Err(IndexError::Download(
+                "the file ended before it was whole".into(),
+            ));
         }
         if have == before {
             return Err(IndexError::Download("the server sent nothing".into()));

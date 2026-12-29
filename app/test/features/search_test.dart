@@ -706,6 +706,30 @@ void main() {
       await _close(tester);
     });
 
+    testWidgets('a message I sent just before I left the chat is found there too', (tester) async {
+      final chats = JustSentChats();
+      final app = await _open(tester, chats: chats);
+      final shell = tester.element(find.byType(Conversation));
+      bool? opened;
+      openFound(
+        shell,
+        Found(id: 'message:design:sent', kind: FoundKind.message, sourceId: 'design', sourceTitle: 'design', anchor: JustSentChats.sentId, time: searchNow),
+      ).then((v) => opened = v).ignore();
+      await _wait(tester, 8);
+
+      expect(opened, isTrue);
+      expect(chats.loaded, [r'design $sent']);
+      expect(app.read(selectedChatProvider), 'design');
+      final message = find.textContaining('The lamp order is placed.', findRichText: true);
+      final mark = find.ancestor(of: message, matching: find.byType(MessageMark));
+      expect(tester.widget<MessageMark>(mark).on, isTrue);
+      // And nothing says later that it is gone.
+      await _wait(tester, 70);
+      expect(app.read(toastProvider), isNull);
+      expect(find.text('This message is gone.'), findsNothing);
+      await _close(tester);
+    });
+
     testWidgets('a message that is gone: a toast says so and everything stays put', (tester) async {
       final chats = SearchChats()..gone.add('w0');
       final app = await _open(tester, chats: chats);
