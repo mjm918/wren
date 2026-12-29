@@ -218,6 +218,47 @@ fn the_edit_of_the_writer_counts_also_after_a_false_edit_that_was_read_first() {
     }
 }
 
+/// The same version, but sent in the other room.
+fn elsewhere(mut version: MessageVersion) -> MessageVersion {
+    version.piece.source_id = OTHER_ROOM.into();
+    version.piece.source_title = "office".into();
+    version
+}
+
+#[test]
+fn an_edit_sent_in_another_room_never_counts() {
+    // Wei and Aina "edit" a message of this room from another one.
+    for author in [WEI, AINA] {
+        let bad = elsewhere(edit("$1", "$bad", author, 4_000, "the door code is red"));
+        let own = edit("$1", "$e1", AINA, 2_000, "the door code is green");
+        let blue = first("$1", AINA, 1_000, "the door code is blue");
+        let orders: [[&MessageVersion; 3]; 5] = [
+            [&bad, &own, &blue],
+            [&own, &bad, &blue],
+            [&bad, &blue, &own],
+            [&blue, &bad, &own],
+            [&blue, &own, &bad],
+        ];
+        for (n, order) in orders.into_iter().enumerate() {
+            let dir = tempfile::tempdir().unwrap();
+            let index = open(dir.path());
+            for version in order {
+                index
+                    .upsert_messages(std::slice::from_ref(version))
+                    .unwrap();
+            }
+            let piece = the_one(&index, "door");
+            assert_eq!(piece.text, "the door code is green", "{author} {n}");
+            assert_eq!(piece.source_id, ROOM, "{author} {n}");
+            assert_eq!(piece.author_id, AINA, "{author} {n}");
+            assert_eq!(piece.time_ms, 1_000, "{author} {n}");
+            // Leaving the other room takes nothing of this one.
+            index.delete_source(OTHER_ROOM).unwrap();
+            assert_eq!(the_one(&index, "door").text, "the door code is green");
+        }
+    }
+}
+
 #[test]
 fn an_edit_that_waits_for_its_message_goes_when_it_is_removed() {
     // The false edit is shown, Aina's own waits. Then hers is removed.

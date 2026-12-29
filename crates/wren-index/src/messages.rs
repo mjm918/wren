@@ -7,7 +7,8 @@
 //! versions in any order and always end with the same result:
 //!
 //! - the newest edit by the writer wins, whatever came first, also when
-//!   somebody else sent an "edit" of the same message;
+//!   somebody else sent an "edit" of the same message, or somebody sent one
+//!   in another room;
 //! - the time and the writer stay those of the first version;
 //! - a message that was removed for good never comes back.
 
@@ -96,15 +97,17 @@ struct Stored {
     time_ms: i64,
     text: String,
     context: String,
-    /// The number of the room it is in.
+    /// The number of the room it is in, and its id.
     source: i64,
+    room: String,
 }
 
 fn stored(tx: &Transaction<'_>, id: &str) -> Result<Option<Stored>> {
     Ok(tx
         .prepare_cached(
-            "SELECT p.rev, p.rev_id, a.id, p.time_ms, p.text, p.context, p.source
-             FROM piece p JOIN author a ON a.n = p.author WHERE p.id = ?1",
+            "SELECT p.rev, p.rev_id, a.id, p.time_ms, p.text, p.context, p.source, s.id
+             FROM piece p JOIN author a ON a.n = p.author JOIN source s ON s.n = p.source
+             WHERE p.id = ?1",
         )?
         .query_row([id], |r| {
             Ok(Stored {
@@ -115,6 +118,7 @@ fn stored(tx: &Transaction<'_>, id: &str) -> Result<Option<Stored>> {
                 text: r.get(4)?,
                 context: r.get(5)?,
                 source: r.get(6)?,
+                room: r.get(7)?,
             })
         })
         .optional()?)
@@ -144,8 +148,9 @@ impl Index {
     ///
     /// - The first version of a message we do not have is stored.
     /// - An edit replaces the text when it is newer than the edit we have
-    ///   and comes from the person who wrote the message. The time and the
-    ///   writer of the message stay. An older edit changes nothing.
+    ///   and comes from the person who wrote the message, in the same room.
+    ///   The time and the writer of the message stay. An older edit changes
+    ///   nothing.
     /// - An edit of a message we do not have yet is stored as the message.
     ///   When the first version comes later, it only sets the time. If it
     ///   turns out that somebody else wrote the message, the newest edit by
@@ -243,7 +248,7 @@ impl Index {
 fn keep_early(tx: &Transaction<'_>, version: &MessageVersion) -> Result<()> {
     tx.prepare_cached(
         "INSERT INTO early(source, id, author, rev, rev_id, text) VALUES(?1, ?2, ?3, ?4, ?5, ?6)
-         ON CONFLICT(source, id, author) DO UPDATE SET
+         ON CONFLICT(id, source, author) DO UPDATE SET
              rev = excluded.rev, rev_id = excluded.rev_id, text = excluded.text
          WHERE (excluded.rev, excluded.rev_id) > (rev, rev_id)",
     )?
@@ -258,18 +263,20 @@ fn keep_early(tx: &Transaction<'_>, version: &MessageVersion) -> Result<()> {
     Ok(())
 }
 
-/// True while edits of this message wait for its first version.
-fn has_early(tx: &Transaction<'_>, source_id: &str, id: &str) -> Result<bool> {
+/// True while edits of this message wait for its first version, whatever
+/// room they were sent in: a message is in one room only, and which one is
+/// not known before.
+fn has_early(tx: &Transaction<'_>, id: &str) -> Result<bool> {
     Ok(tx
-        .prepare_cached("SELECT 1 FROM early WHERE source = ?1 AND id = ?2 LIMIT 1")?
-        .query_row([source_id, id], |_| Ok(()))
+        .prepare_cached("SELECT 1 FROM early WHERE id = ?1 LIMIT 1")?
+        .query_row([id], |_| Ok(()))
         .optional()?
         .is_some())
 }
 
-/// The first version is here, so the writer is known: gives the newest edit
-/// by the writer that came before it (its order, its id and its text), and
-/// forgets all edits that waited.
+/// The first version is here, so the writer and the room are known: gives
+/// the newest edit by the writer in that room that came before it (its
+/// order, its id and its text), and forgets all edits that waited.
 fn take_early(tx: &Transaction<'_>, first: &Piece) -> Result<Option<(i64, String, String)>> {
     let own = tx
         .prepare_cached(
@@ -284,8 +291,8 @@ fn take_early(tx: &Transaction<'_>, first: &Piece) -> Result<Option<(i64, String
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()?;
-    tx.prepare_cached("DELETE FROM early WHERE source = ?1 AND id = ?2")?
-        .execute([first.source_id.as_str(), first.id.as_str()])?;
+    tx.prepare_cached("DELETE FROM early WHERE id = ?1")?
+        .execute([first.id.as_str()])?;
     Ok(own)
 }
 
@@ -394,7 +401,7 @@ fn store_version(
         let newer = early
             .as_ref()
             .is_some_and(|(rev, rev_id, _)| (*rev, rev_id) > (old.rev, &old.rev_id));
-        if old.author_id == piece.author_id && !newer {
+        if old.author_id == piece.author_id && old.room == room && !newer {
             let kept = Piece {
                 text: old.text,
                 context: old.context,
@@ -402,9 +409,9 @@ fn store_version(
             };
             return Ok(put(tx, &kept, numbers)?.1);
         }
-        // The edit was by someone else, so it never counted, or it is not
-        // the newest. The writer's own newest edit does, also when it was
-        // read in between.
+        // The edit was by someone else or sent in another room, so it never
+        // counted, or it is not the newest. The writer's own newest edit
+        // does, also when it was read in between.
         let text = put_first(tx, piece, early, numbers)?;
         if old.text != text {
             forget_context(tx, old.source, &old.text)?;
@@ -414,11 +421,12 @@ fn store_version(
 
     // Who wrote the message is not known yet: this may be the edit that
     // counts, also when the message shows the edit of someone else now.
-    if has_early(tx, room, &piece.id)? {
+    if has_early(tx, &piece.id)? {
         keep_early(tx, version)?;
     }
-    // An edit of a message we have. Only the writer can edit.
-    if old.author_id != piece.author_id {
+    // An edit of a message we have. Only the writer can edit, and only in
+    // the room the message is in.
+    if old.author_id != piece.author_id || old.room != room {
         return Ok(false);
     }
     let newer = rev > old.rev || (rev == old.rev && version.edit_id > old.rev_id);

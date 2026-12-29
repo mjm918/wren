@@ -226,7 +226,9 @@ pub(crate) fn create(conn: &mut Connection) -> Result<()> {
 /// - `early`: edits of chat messages whose first version was not read yet,
 ///   the newest one of each person. Only the writer may edit a message, and
 ///   who that is, only the first version says. The rows of a message go
-///   when its first version comes. See `messages.rs`.
+///   when its first version comes. Each edit is kept with the room it was
+///   sent in: only one from the message's own room counts. See
+///   `messages.rs`.
 pub(crate) fn add_missing(conn: &Connection) -> Result<()> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS early(
@@ -236,7 +238,7 @@ pub(crate) fn add_missing(conn: &Connection) -> Result<()> {
              rev    INTEGER NOT NULL,
              rev_id TEXT NOT NULL,
              text   TEXT NOT NULL,
-             PRIMARY KEY(source, id, author)
+             PRIMARY KEY(id, source, author)
          ) WITHOUT ROWID;
          CREATE INDEX IF NOT EXISTS early_rev ON early(source, rev_id);",
     )?;
